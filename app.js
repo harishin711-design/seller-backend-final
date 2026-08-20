@@ -1,0 +1,95 @@
+require("dotenv").config();
+const path = require("path");
+const express = require("express");
+const cors = require("cors");
+const connectDB = require("./config/db");
+const sellerRoutes = require("./seller/routes/sellerRoutes");
+const profileRoutes = require("./seller/routes/profileRoutes");
+const userAuthRoutes = require("./user/routes/userAuthRoutes");
+const categoryRoutes = require("./category/routes/categoryRoutes");
+const subcategoryRoutes = require("./subcategory/routes/subcategoryRoutes");
+const subsubcategoryRoutes = require("./subsubcategory/routes/subsubcategoryRoutes");
+const productRoutes = require("./product/routes/productRoutes");
+const businessInfoRoutes = require("./business/routes/businessInfoRoutes");
+const kycRoutes = require("./kyc/routes/kycRoutes");
+const bankDetailsRoutes = require("./bank/routes/bankDetailsRoutes");
+const dashboardRoutes = require("./dashboard/routes/dashboardRoutes");
+const specificationRoutes = require("./specification/routes/specificationRoutes");
+const orderRoutes = require("./order/routes/orderRoutes");
+const refundRoutes = require("./refund/routes/refundRoutes");
+
+// Connect to MongoDB
+connectDB();
+
+const app = express();
+
+// Global middleware
+app.use(cors());
+app.use(express.json()); // parses incoming JSON request bodies
+
+// Serve locally uploaded KYC documents
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+
+// Health check route
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Seller Dashboard Backend API is running",
+  });
+});
+
+// Seller module (existing)
+app.use("/api/seller", sellerRoutes);
+
+// Seller "My Profile" (new — GET/PUT logged-in seller's own name/email/phone)
+app.use("/api/profile", profileRoutes);
+
+// User module (new — OTP-based login)
+app.use("/api/user", userAuthRoutes);
+
+// Category module (Level 1 - flat list)
+app.use("/api/categories", categoryRoutes);
+
+// Subcategory module (Level 2 - filtered by categoryId)
+app.use("/api/subcategories", subcategoryRoutes);
+
+// SubSubcategory module (Level 3 - filtered by subcategoryId)
+app.use("/api/subsubcategories", subsubcategoryRoutes);
+
+// Product module (leaf level - filtered by subSubCategoryId)
+app.use("/api/products", productRoutes);
+
+// Seller Onboarding — Business Information
+app.use("/api/onboarding/business-info", businessInfoRoutes);
+
+// Seller Onboarding — KYC Verification
+app.use("/api/onboarding/kyc", kycRoutes);
+
+// Seller Onboarding — Bank & Payment Details (India only)
+app.use("/api/onboarding/bank-details", bankDetailsRoutes);
+
+// Dashboard module (new — separate read-only APIs, linked to existing
+// Seller / BusinessInfo / BankDetails models, per mentor's requirement)
+app.use("/api/seller/dashboard", dashboardRoutes);
+
+// Product Specifications (new — flexible per-category spec fields)
+app.use("/api/specification", specificationRoutes);
+
+// Orders (new — minimal, seller-scoped listing; supports Phase 11 stats)
+app.use("/api/orders", orderRoutes);
+
+// Refund Requests / Processing (new — Phase 12 & 13, seller-scoped)
+app.use("/api/seller/dashboard/refunds", refundRoutes);
+
+// 404 handler for unknown routes
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Route ${req.originalUrl} not found`,
+  });
+});
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});
