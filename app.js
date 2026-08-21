@@ -17,6 +17,8 @@ const dashboardRoutes = require("./dashboard/routes/dashboardRoutes");
 const specificationRoutes = require("./specification/routes/specificationRoutes");
 const orderRoutes = require("./order/routes/orderRoutes");
 const refundRoutes = require("./refund/routes/refundRoutes");
+const cartRoutes = require("./cart/routes/cartRoutes");
+const addressRoutes = require("./address/routes/addressRoutes");
 
 // Connect to MongoDB
 connectDB();
@@ -80,6 +82,16 @@ app.use("/api/orders", orderRoutes);
 
 // Refund Requests / Processing (new — Phase 12 & 13, seller-scoped)
 app.use("/api/seller/dashboard/refunds", refundRoutes);
+
+// My Cart (new — Phase 15, customer-facing, user-auth protected).
+// Mounted under /api/user, alongside the existing user OTP-login
+// module, per the approved user-side namespace — same pattern as
+// dashboardRoutes/refundRoutes being mounted under a nested prefix of
+// an existing base rather than nested inside that base's own router.
+app.use("/api/user/cart", cartRoutes);
+
+// My Addresses (new — Phase 15, customer-facing, user-auth protected)
+app.use("/api/user/addresses", addressRoutes);
 
 // 404 handler for unknown routes
 app.use((req, res) => {
