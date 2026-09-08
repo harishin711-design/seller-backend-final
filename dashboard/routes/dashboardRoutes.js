@@ -11,6 +11,7 @@ const {
   updateListingStatus,
   getInventoryStatistics,
   getDashboardOverview,
+  getSalesReport,
 } = require("../controllers/dashboardController");
 const { protect } = require("../../seller/middleware/authMiddleware");
 
@@ -30,6 +31,8 @@ router.get("/overview", protect, getDashboardOverview);
 // Phase 9 — statistics is a distinct literal path from "/inventory",
 // no route-ordering concern either way.
 router.get("/inventory/statistics", protect, getInventoryStatistics);
+// Phase 17 — seller Sales Report, reads existing Order/Payment/Refund
+router.get("/sales-report", protect, getSalesReport);
 // Phase 4 (unchanged when no query params) + Phase 8 (optional filters)
 router.get("/inventory", protect, getDashboardInventory);
 

@@ -16,6 +16,17 @@ const protect = async (req, res, next) => {
       token = req.headers.authorization.split(" ")[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+      // Seller and user tokens share the same JWT_SECRET, so the type
+      // claim is what actually proves this token was issued for a
+      // user — without it, a seller token whose id happens to collide
+      // with a User _id would otherwise pass the lookup below.
+      if (decoded.type !== "user") {
+        return res.status(401).json({
+          success: false,
+          message: "Not authorized as a user",
+        });
+      }
+
       req.user = await User.findById(decoded.id);
 
       if (!req.user) {

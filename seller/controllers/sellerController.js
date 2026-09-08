@@ -62,7 +62,7 @@ const registerSeller = async (req, res) => {
     });
 
     // 7. Generate token so the seller is logged in immediately after signup
-    const token = generateToken(seller._id);
+    const token = generateToken(seller._id, "seller");
 
     return res.status(201).json({
       success: true,
@@ -132,7 +132,7 @@ const loginSeller = async (req, res) => {
       });
     }
 
-    const token = generateToken(seller._id);
+    const token = generateToken(seller._id, "seller");
 
     return res.status(200).json({
       success: true,

@@ -111,7 +111,7 @@ const verifyOtp = async (req, res) => {
     user.otpExpiry = undefined;
     await user.save();
 
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, "user");
 
     return res.status(200).json({
       success: true,

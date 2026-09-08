@@ -5,6 +5,7 @@ const Product = require("../../product/models/product");
 const Specification = require("../../specification/models/specification");
 const Order = require("../../order/models/order");
 const Payment = require("../../payment/models/payment");
+const Refund = require("../../refund/models/refund");
 
 // ------------------------------------------------------------------
 // @route   GET /api/dashboard/profile
@@ -317,9 +318,12 @@ const editProduct = async (req, res) => {
       categoryId,
       subcategoryId,
       subsubcategoryId,
+      size,
+      color,
       brand,
       actualPrice,
       discountPrice,
+      returnStatus,
       quantity,
       description,
       status,
@@ -353,12 +357,15 @@ const editProduct = async (req, res) => {
     if (categoryId !== undefined) product.categoryId = categoryId;
     if (subcategoryId !== undefined) product.subcategoryId = subcategoryId;
     if (subsubcategoryId !== undefined) product.subSubCategoryId = subsubcategoryId;
+    if (size !== undefined) product.size = size;
+    if (color !== undefined) product.color = color;
     if (brand !== undefined) product.brand = brand;
     if (actualPrice !== undefined) {
       product.actualPrice = actualPrice;
       product.price = actualPrice; // kept in sync, same as the existing update endpoint
     }
     if (discountPrice !== undefined) product.discountPrice = discountPrice;
+    if (returnStatus !== undefined) product.returnStatus = returnStatus;
     if (quantity !== undefined) product.stock = quantity;
     if (description !== undefined) product.description = description;
     if (status !== undefined) product.status = status;
@@ -662,6 +669,179 @@ const getDashboardOverview = async (req, res) => {
   }
 };
 
+// ------------------------------------------------------------------
+// PHASE 17
+// @route   GET /api/seller/dashboard/sales-report
+// @route   GET /api/seller/dashboard/sales-report?filter=&paymentMode=&page=&limit=
+// @desc    Seller Sales Report — reads the real Order/Payment/Refund
+//          records produced by the customer checkout flow (Phase 17).
+//          No SalesReport/SellerOrder/SellerPayment model — this is a
+//          read-only query over existing data, scoped to the logged-in
+//          seller. filter and paymentMode are both optional; supplying
+//          neither returns every order for this seller.
+//
+//          filter mapping (exact, no invented semantics):
+//            pending   -> Order.orderStatus === "pending"
+//            cancelled -> Order.orderStatus === "cancelled"
+//            today     -> Order.createdAt since start of today
+//            week      -> Order.createdAt since most recent Sunday
+//            month     -> Order.createdAt since day 1 of this month
+//            return    -> Order._id among orders with a Refund whose
+//                         status is "approved" or "processed" (no
+//                         separate Return model — Refund is the only
+//                         source of truth for this)
+//          Date filters use the server's own Date, based on
+//          Order.createdAt only — no timezone conversion introduced.
+//
+//          paymentMode mapping:
+//            cod     -> Payment.paymentMethod === "cod"
+//            prepaid -> Payment.paymentMethod in [upi,card,netbanking,wallet]
+//                       AND Payment.paymentStatus === "completed"
+//                       (this legitimately returns zero rows for now —
+//                       nothing in Phase 17 marks a payment completed,
+//                       which is documented, not a bug to work around)
+// @access  Private
+// ------------------------------------------------------------------
+const SALES_REPORT_FILTERS = ["pending", "cancelled", "today", "week", "month", "return"];
+const SALES_REPORT_PAYMENT_MODES = ["cod", "prepaid"];
+const PAYMENT_METHOD_LABELS = {
+  cod: "COD",
+  upi: "UPI",
+  card: "Card",
+  netbanking: "Net Banking",
+  wallet: "Wallet",
+};
+
+const getSalesReport = async (req, res) => {
+  try {
+    const { filter, paymentMode, page, limit } = req.query;
+
+    if (filter !== undefined && !SALES_REPORT_FILTERS.includes(filter)) {
+      return res.status(400).json({
+        success: false,
+        message: `filter must be one of: ${SALES_REPORT_FILTERS.join(", ")}`,
+      });
+    }
+
+    if (paymentMode !== undefined && !SALES_REPORT_PAYMENT_MODES.includes(paymentMode)) {
+      return res.status(400).json({
+        success: false,
+        message: `paymentMode must be one of: ${SALES_REPORT_PAYMENT_MODES.join(", ")}`,
+      });
+    }
+
+    const pageNum = page !== undefined ? Number(page) : 1;
+    const limitNum = limit !== undefined ? Number(limit) : 10;
+
+    if (!Number.isInteger(pageNum) || pageNum < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "page must be a whole number of at least 1",
+      });
+    }
+
+    if (!Number.isInteger(limitNum) || limitNum < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "limit must be a whole number of at least 1",
+      });
+    }
+
+    const orderFilter = { sellerId: req.seller._id };
+
+    if (filter === "pending" || filter === "cancelled") {
+      orderFilter.orderStatus = filter;
+    } else if (filter === "today" || filter === "week" || filter === "month") {
+      const now = new Date();
+      let start;
+      if (filter === "today") {
+        start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      } else if (filter === "week") {
+        start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+      } else {
+        start = new Date(now.getFullYear(), now.getMonth(), 1);
+      }
+      orderFilter.createdAt = { $gte: start };
+    } else if (filter === "return") {
+      const refundOrderIds = await Refund.distinct("orderId", {
+        sellerId: req.seller._id,
+        status: { $in: ["approved", "processed"] },
+      });
+      orderFilter._id = { $in: refundOrderIds };
+    }
+
+    if (paymentMode !== undefined) {
+      const paymentFilter = { sellerId: req.seller._id };
+      if (paymentMode === "cod") {
+        paymentFilter.paymentMethod = "cod";
+      } else {
+        paymentFilter.paymentMethod = { $in: ["upi", "card", "netbanking", "wallet"] };
+        paymentFilter.paymentStatus = "completed";
+      }
+      const paymentOrderIds = await Payment.distinct("orderId", paymentFilter);
+
+      if (orderFilter._id) {
+        // "return" filter already narrowed _id — intersect, don't overwrite.
+        const paymentOrderIdSet = new Set(paymentOrderIds.map((id) => id.toString()));
+        orderFilter._id = {
+          $in: orderFilter._id.$in.filter((id) => paymentOrderIdSet.has(id.toString())),
+        };
+      } else {
+        orderFilter._id = { $in: paymentOrderIds };
+      }
+    }
+
+    const total = await Order.countDocuments(orderFilter);
+    const totalPages = total === 0 ? 0 : Math.ceil(total / limitNum);
+
+    const orders = await Order.find(orderFilter)
+      .populate("customerId", "name")
+      .sort({ createdAt: -1 })
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum);
+
+    const orderIds = orders.map((order) => order._id);
+    const payments = await Payment.find({ orderId: { $in: orderIds } });
+    const paymentByOrderId = new Map(payments.map((p) => [p.orderId.toString(), p]));
+
+    const rows = orders.map((order) => {
+      const payment = paymentByOrderId.get(order._id.toString());
+      const rawMethod = payment ? payment.paymentMethod : null;
+
+      return {
+        orderId: order._id,
+        orderDate: order.createdAt,
+        productDetails: order.items.map((item) => ({
+          productId: item.productId,
+          productName: item.productName,
+          quantity: item.quantity,
+          price: item.price,
+        })),
+        customerName: order.customerId ? order.customerId.name : null,
+        paymentMode: rawMethod ? PAYMENT_METHOD_LABELS[rawMethod] || rawMethod : null,
+        paymentStatus: payment ? payment.paymentStatus : null,
+        orderStatus: order.orderStatus,
+        totalAmount: order.totalAmount,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Sales report fetched successfully",
+      data: {
+        rows,
+        pagination: { page: pageNum, limit: limitNum, total, totalPages },
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching sales report",
+      error: error.message,
+    });
+  }
+};
+
 module.exports = {
   getDashboardProfile,
   getDashboardBusiness,
@@ -672,4 +852,5 @@ module.exports = {
   updateListingStatus,
   getInventoryStatistics,
   getDashboardOverview,
+  getSalesReport,
 };

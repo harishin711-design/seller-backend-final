@@ -19,6 +19,8 @@ const orderRoutes = require("./order/routes/orderRoutes");
 const refundRoutes = require("./refund/routes/refundRoutes");
 const cartRoutes = require("./cart/routes/cartRoutes");
 const addressRoutes = require("./address/routes/addressRoutes");
+const checkoutRoutes = require("./checkout/routes/checkoutRoutes");
+const customerOrderRoutes = require("./order/routes/customerOrderRoutes");
 
 // Connect to MongoDB
 connectDB();
@@ -92,6 +94,15 @@ app.use("/api/user/cart", cartRoutes);
 
 // My Addresses (new — Phase 15, customer-facing, user-auth protected)
 app.use("/api/user/addresses", addressRoutes);
+
+// Checkout (new — Phase 17, customer-facing, user-auth protected).
+// Places an order from the user's active cart items.
+app.use("/api/user/checkout", checkoutRoutes);
+
+// My Orders (new — Phase 17, customer-facing, user-auth protected).
+// Separate router from the existing seller-only order/routes/orderRoutes.js
+// so seller-auth and user-auth logic are never mixed in one file.
+app.use("/api/user/orders", customerOrderRoutes);
 
 // 404 handler for unknown routes
 app.use((req, res) => {

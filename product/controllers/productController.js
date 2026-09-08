@@ -1,6 +1,9 @@
 const mongoose = require("mongoose");
 const fs = require("fs");
 const Product = require("../models/product");
+const Category = require("../../category/models/category");
+const Subcategory = require("../../subcategory/models/subcategory");
+const SubSubcategory = require("../../subsubcategory/models/subsubcategory");
 
 // ------------------------------------------------------------------
 // @route   GET /api/products?subSubCategoryId=<id>
@@ -90,6 +93,44 @@ const createProduct = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Invalid categoryId, subcategoryId or subsubcategoryId",
+      });
+    }
+
+    // Category -> Subcategory -> SubSubcategory chain validation.
+    // Same pattern already used in subsubcategoryController's
+    // createSubSubcategory/updateSubSubcategory — existence is checked,
+    // then each level is confirmed to actually belong to its declared
+    // parent, so a mismatched hierarchy (e.g. a Fashion subcategory
+    // paired with an Electronics category) is rejected before any
+    // Product document is created.
+    const parentCategory = await Category.findById(categoryId);
+    if (!parentCategory) {
+      return res.status(404).json({
+        success: false,
+        message: "Category not found",
+      });
+    }
+
+    const parentSubcategory = await Subcategory.findOne({
+      _id: subcategoryId,
+      category: categoryId,
+    });
+    if (!parentSubcategory) {
+      return res.status(400).json({
+        success: false,
+        message: "This subcategory does not belong to the selected category",
+      });
+    }
+
+    const parentSubSubcategory = await SubSubcategory.findOne({
+      _id: subsubcategoryId,
+      subcategory: subcategoryId,
+      category: categoryId,
+    });
+    if (!parentSubSubcategory) {
+      return res.status(400).json({
+        success: false,
+        message: "This sub-subcategory does not belong to the selected subcategory",
       });
     }
 

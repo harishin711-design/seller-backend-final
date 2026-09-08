@@ -16,6 +16,17 @@ const protect = async (req, res, next) => {
       // Verify token signature and expiry
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+      // Seller and user tokens share the same JWT_SECRET, so the type
+      // claim is what actually proves this token was issued for a
+      // seller — without it, a user token whose id happens to collide
+      // with a Seller _id would otherwise pass the lookup below.
+      if (decoded.type !== "seller") {
+        return res.status(401).json({
+          success: false,
+          message: "Not authorized as a seller",
+        });
+      }
+
       // Attach seller (without password) to the request object
       req.seller = await Seller.findById(decoded.id);
 
