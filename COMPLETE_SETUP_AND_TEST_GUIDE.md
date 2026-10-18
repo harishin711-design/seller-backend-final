@@ -26,7 +26,7 @@ Pick one:
 **Option B — MongoDB Atlas (cloud)**
 - Sign up free at [mongodb.com/cloud/atlas](https://www.mongodb.com/cloud/atlas)
 - Create a free cluster → Connect → Drivers → copy the connection string
-- Looks like: `mongodb+srv://user:pass@cluster.mongodb.net/`
+- Looks like: `mongodb+srv://<USERNAME>:<PASSWORD>@<CLUSTER_HOST>/<DATABASE_NAME>`
 
 ### 1.3 MongoDB Compass (GUI to view your data)
 - Download from [mongodb.com/products/compass](https://www.mongodb.com/products/compass)
