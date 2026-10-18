@@ -6,6 +6,12 @@ const Specification = require("../../specification/models/specification");
 const Order = require("../../order/models/order");
 const Payment = require("../../payment/models/payment");
 const Refund = require("../../refund/models/refund");
+const Advertisement = require("../../advertisement/models/advertisement");
+const ProductCategoryLink = require("../../productCategoryLink/models/productCategoryLink");
+const {
+  CATEGORY_PATH_MESSAGES,
+  resolveUpdatedCategoryPath,
+} = require("../../shared/utils/categoryPath");
 
 // ------------------------------------------------------------------
 // @route   GET /api/dashboard/profile
@@ -328,6 +334,7 @@ const editProduct = async (req, res) => {
       description,
       status,
       specifications,
+      categoryLevel,
     } = req.body;
 
     // Validate any ObjectId references that were actually provided —
@@ -351,12 +358,66 @@ const editProduct = async (req, res) => {
       });
     }
 
+    // Phase 21 — same resulting-path validation as PUT /api/products/:id
+    // (D7): if any category field is sent, the full path the product
+    // would have after this partial update must be a valid chain.
+    const pathUpdate = await resolveUpdatedCategoryPath(product, {
+      categoryId,
+      subcategoryId,
+      subsubcategoryId,
+      categoryLevel,
+    });
+    if (!pathUpdate.ok) {
+      return res.status(pathUpdate.status).json({
+        success: false,
+        message: pathUpdate.message,
+      });
+    }
+
+    // Phase 21 — same rule as PUT /api/products/:id: the new primary
+    // path must not duplicate one of the product's secondary links.
+    if (pathUpdate.changed) {
+      const duplicatesSecondaryLink = await ProductCategoryLink.exists({
+        productId: product._id,
+        categoryId: pathUpdate.path.categoryId,
+        subcategoryId: pathUpdate.path.subcategoryId,
+        subSubCategoryId: pathUpdate.path.subSubCategoryId,
+      });
+      if (duplicatesSecondaryLink) {
+        return res.status(409).json({
+          success: false,
+          message: CATEGORY_PATH_MESSAGES.pathIsSecondaryLink,
+        });
+      }
+    }
+
+    // Phase 21 (D2) — same rule as PUT /api/products/:id: the primary
+    // path can't change while a non-removed PRIMARY-source advertisement
+    // uses it. { $ne: "secondary" } also matches older advertisements
+    // with no stored sourceLink (all of which are primary).
+    if (pathUpdate.changed) {
+      const blockingAdvertisement = await Advertisement.exists({
+        productId: product._id,
+        status: { $ne: "removed" },
+        sourceLink: { $ne: "secondary" },
+      });
+      if (blockingAdvertisement) {
+        return res.status(409).json({
+          success: false,
+          message: CATEGORY_PATH_MESSAGES.pathInUseByAdvertisement,
+        });
+      }
+    }
+
     // Partial update — only fields present in the request are changed,
     // everything else on the existing document is preserved as-is.
     if (productName !== undefined) product.name = productName;
-    if (categoryId !== undefined) product.categoryId = categoryId;
-    if (subcategoryId !== undefined) product.subcategoryId = subcategoryId;
-    if (subsubcategoryId !== undefined) product.subSubCategoryId = subsubcategoryId;
+    if (pathUpdate.touched) {
+      product.categoryLevel = pathUpdate.path.categoryLevel;
+      product.categoryId = pathUpdate.path.categoryId;
+      product.subcategoryId = pathUpdate.path.subcategoryId;
+      product.subSubCategoryId = pathUpdate.path.subSubCategoryId;
+    }
     if (size !== undefined) product.size = size;
     if (color !== undefined) product.color = color;
     if (brand !== undefined) product.brand = brand;

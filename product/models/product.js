@@ -22,10 +22,34 @@ const productSchema = new mongoose.Schema(
       ref: "Subcategory",
       required: [true, "Subcategory is required"],
     },
+    // Phase 21 — which level of the hierarchy this product is assigned
+    // at. "subSubCategory" (default) is the original 3-level behavior.
+    // "subcategory" lets a product sit directly under a Subcategory
+    // (e.g. an actual laptop under "Laptops & Accessories") with no
+    // sub-subcategory at all.
+    categoryLevel: {
+      type: String,
+      enum: ["subSubCategory", "subcategory"],
+      default: "subSubCategory",
+    },
+    // Required only at "subSubCategory" level; must stay empty at
+    // "subcategory" level (schema-level backstop for every write path).
     subSubCategoryId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "SubSubcategory",
-      required: [true, "Sub-subcategory is required"],
+      default: null,
+      required: [
+        function () {
+          return this.categoryLevel !== "subcategory";
+        },
+        "Sub-subcategory is required",
+      ],
+      validate: {
+        validator: function (value) {
+          return this.categoryLevel !== "subcategory" || value === null || value === undefined;
+        },
+        message: "Sub-subcategory must be empty when categoryLevel is subcategory",
+      },
     },
     sellerId: {
       type: mongoose.Schema.Types.ObjectId,

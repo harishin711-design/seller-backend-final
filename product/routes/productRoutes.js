@@ -2,7 +2,8 @@ const express = require("express");
 const router = express.Router();
 
 const {
-  getProductsBySubSubCategory,
+  browsePublicProducts,
+  searchProducts,
   createProduct,
   getMyProducts,
   getMyProductById,
@@ -11,7 +12,13 @@ const {
   uploadProductImages,
   viewProduct,
 } = require("../controllers/productController");
+const {
+  createCategoryLink,
+  listCategoryLinks,
+  deleteCategoryLink,
+} = require("../../productCategoryLink/controllers/productCategoryLinkController");
 const { protect } = require("../../seller/middleware/authMiddleware");
+const { optionalUserAuth } = require("../../user/middleware/userAuthMiddleware");
 const upload = require("../middleware/uploadMiddleware");
 
 // Wraps multer so its errors (invalid file type, too many files) come
@@ -29,11 +36,20 @@ const handleImageUpload = (req, res, next) => {
   });
 };
 
-// Public — customer-facing product listing by sub-subcategory (existing, unchanged)
-router.get("/", getProductsBySubSubCategory);
+// Public — customer-facing product browsing (Phase 16 subSubCategoryId
+// behavior, unchanged; Phase 19 adds categoryId/hasDiscount/sort)
+router.get("/", browsePublicProducts);
 
-// Public — records a real product view (Phase 11 view-tracking mechanism, new)
-router.get("/view/:id", viewProduct);
+// Public — records a real product view (Phase 11 view-tracking mechanism).
+// Phase 19 — optionalUserAuth identifies a logged-in user (never a
+// seller) for Recently Viewed, without requiring a token; guests are
+// unaffected. Must stay before "/:id" below (literal segment).
+router.get("/view/:id", optionalUserAuth, viewProduct);
+
+// Public — Phase 19 keyword search. Literal segment, must be
+// registered before the protected "/:id" route below so "/search"
+// isn't swallowed by it.
+router.get("/search", searchProducts);
 
 // Protected — Seller Inventory CRUD (Phase 1, unchanged)
 router.post("/", protect, createProduct);
@@ -44,5 +60,11 @@ router.delete("/:id", protect, deleteProduct);
 
 // Protected — Product Image Upload (Phase 2, new)
 router.post("/:id/images", protect, handleImageUpload, uploadProductImages);
+
+// Phase 21 — secondary category paths (ProductCategoryLink). One more
+// path segment than "/:id", so no ordering conflict with the routes above.
+router.post("/:id/category-links", protect, createCategoryLink);
+router.get("/:id/category-links", listCategoryLinks); // public
+router.delete("/:id/category-links/:linkId", protect, deleteCategoryLink);
 
 module.exports = router;

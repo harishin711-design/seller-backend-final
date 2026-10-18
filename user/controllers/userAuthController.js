@@ -146,8 +146,45 @@ const resendOtp = async (req, res) => {
   return requestOtp(req, res);
 };
 
+// ------------------------------------------------------------------
+// @route   GET /api/user/profile
+// @desc    Return the logged-in buyer's own safe profile fields, for
+//          the landing page's profile menu (Phase 19). req.user is
+//          already populated by userAuthMiddleware.js's `protect` —
+//          otp/otpExpiry are excluded there the same way they're
+//          excluded here (both select:false on the User schema), so
+//          nothing sensitive is ever read or returned. Same field set
+//          verifyOtp already returns on login, plus nothing new.
+// @access  Private (user)
+// ------------------------------------------------------------------
+const getMyProfile = async (req, res) => {
+  try {
+    const { _id, name, username, email, phone, role } = req.user;
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile fetched successfully",
+      data: {
+        id: _id,
+        name,
+        username,
+        email,
+        phone,
+        role,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching profile",
+      error: error.message,
+    });
+  }
+};
+
 module.exports = {
   requestOtp,
   verifyOtp,
   resendOtp,
+  getMyProfile,
 };

@@ -53,4 +53,46 @@ const protect = async (req, res, next) => {
   }
 };
 
-module.exports = { protect };
+// Phase 19 — for routes that must stay fully public but can *optionally*
+// identify a logged-in user when one happens to be present (currently
+// only product/routes/productRoutes.js's "/view/:id", for Recently
+// Viewed). Deliberately never rejects the request the way `protect`
+// does — every failure mode (no header, malformed header, expired/
+// invalid token, or a token whose type is not "user", e.g. a seller
+// token) simply leaves req.user unset and calls next() so the route
+// proceeds exactly as an anonymous guest would. This must never be
+// used in place of `protect` on an actually-protected route — it does
+// not enforce authentication, it only opportunistically attaches it.
+const optionalUserAuth = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith("Bearer")) {
+    return next();
+  }
+
+  try {
+    const token = authHeader.split(" ")[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // Same typed-token rule as `protect` above — a seller token (or
+    // any token without type "user") must never be treated as a user
+    // here. Unlike `protect`, this is not an error condition: it just
+    // means this request proceeds as a guest.
+    if (decoded.type !== "user") {
+      return next();
+    }
+
+    const user = await User.findById(decoded.id);
+    if (user) {
+      req.user = user;
+    }
+
+    return next();
+  } catch (error) {
+    // Invalid/expired token — proceed as a guest rather than failing
+    // a route that is public by design.
+    return next();
+  }
+};
+
+module.exports = { protect, optionalUserAuth };

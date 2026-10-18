@@ -10,6 +10,18 @@ const User = require("../../user/models/user");
 // To test Phase 12/13, refund + order documents need to be inserted
 // directly (e.g. via Compass), the same way category/product test
 // data was seeded earlier in this project.
+//
+// Phase 18 update: refund creation now exists at
+// refund/controllers/customerReturnController.js (user-auth only,
+// mounted at /api/user/returns). No changes were needed in THIS file —
+// getSellerRefunds/getRefundById already return the full Refund
+// document (no .select() projection anywhere below), so the new
+// reason/subReason/requestedAction/refundMethod/refundDestination/
+// pickupAddress/totalRefundAmount fields are already included in their
+// responses automatically. refundDestination never holds a raw account
+// number or raw UPI id in the first place (see
+// refund/models/refund.js), so nothing further needs to be redacted
+// here before it reaches the seller.
 
 const ALLOWED_REFUND_STATUSES = ["pending", "approved", "rejected", "processed"];
 

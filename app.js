@@ -21,6 +21,19 @@ const cartRoutes = require("./cart/routes/cartRoutes");
 const addressRoutes = require("./address/routes/addressRoutes");
 const checkoutRoutes = require("./checkout/routes/checkoutRoutes");
 const customerOrderRoutes = require("./order/routes/customerOrderRoutes");
+const customerReturnRoutes = require("./refund/routes/customerReturnRoutes");
+const recentlyViewedRoutes = require("./recentlyViewed/routes/recentlyViewedRoutes");
+const advertisementRoutes = require("./advertisement/routes/advertisementRoutes");
+const travelRoutes = require("./travel/routes/travelRoutes");
+const travelFlightRoutes = require("./travel/routes/flightRoutes");
+const travelHotelRoutes = require("./travel/routes/hotelRoutes");
+const travelPackageRoutes = require("./travel/routes/packageRoutes");
+const travelBusRoutes = require("./travel/routes/busRoutes");
+const travelTrainRoutes = require("./travel/routes/trainRoutes");
+const travelCarRoutes = require("./travel/routes/carRoutes");
+const travelActivityRoutes = require("./travel/routes/activityRoutes");
+const travelVisaRoutes = require("./travel/routes/visaRoutes");
+const travelInsuranceRoutes = require("./travel/routes/insuranceRoutes");
 
 // Connect to MongoDB
 connectDB();
@@ -103,6 +116,39 @@ app.use("/api/user/checkout", checkoutRoutes);
 // Separate router from the existing seller-only order/routes/orderRoutes.js
 // so seller-auth and user-auth logic are never mixed in one file.
 app.use("/api/user/orders", customerOrderRoutes);
+
+// My Returns / Exchanges (new — Phase 18, customer-facing, user-auth
+// protected). Separate router from the existing seller-only
+// refund/routes/refundRoutes.js (mounted below at
+// /api/seller/dashboard/refunds) — this is the only place a Refund
+// document is ever created; the seller router stays read/process only.
+app.use("/api/user/returns", customerReturnRoutes);
+
+// My Recently Viewed Products (new — Phase 19, customer-facing,
+// user-auth protected). Written to only by
+// product/controllers/productController.js's viewProduct when an
+// authenticated user (never a guest, never a seller token) views a
+// product; this router only ever reads.
+app.use("/api/user/recently-viewed", recentlyViewedRoutes);
+
+// Seller Advertisement Module (new — seller-facing, seller-auth
+// protected). Create/list/pause/resume/remove advertisements against
+// the seller's own products. "Remove" is a soft status change (see
+// advertisement/controllers/advertisementController.js), never a
+// document delete. Mounted under /api/seller, alongside the existing
+// seller-only modules — same nested-prefix pattern as
+// /api/seller/dashboard/refunds above.
+app.use("/api/seller/advertisements", advertisementRoutes);
+app.use("/api/travel", travelRoutes);
+app.use("/api/travel/flights", travelFlightRoutes);
+app.use("/api/travel/hotels", travelHotelRoutes);
+app.use("/api/travel/packages", travelPackageRoutes);
+app.use("/api/travel/buses", travelBusRoutes);
+app.use("/api/travel/trains", travelTrainRoutes);
+app.use("/api/travel/cars", travelCarRoutes);
+app.use("/api/travel/activities", travelActivityRoutes);
+app.use("/api/travel/visa", travelVisaRoutes);
+app.use("/api/travel/insurance", travelInsuranceRoutes);
 
 // 404 handler for unknown routes
 app.use((req, res) => {
