@@ -2,3 +2,22 @@
 .env
 uploads/
 *.log
+
+# Local Newman secrets / runtime environments
+claude/newman/*.postman_environment.json
+
+# Newman JSON reports may contain runtime auth data
+claude/newman/*report.json
+
+# Generated Newman test reports
+claude/test-reports/
+# Protect Postman environments and reports in all folders
+**/*.postman_environment.json
+**/*report.json
+
+# Protect additional environment files
+.env.*
+!.env.example
+
+# Local Claude outputs
+Claude outputs/
