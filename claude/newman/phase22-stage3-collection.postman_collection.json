@@ -1,0 +1,1350 @@
+{
+ "info": {
+  "_postman_id": "c3d71b57-385a-42e2-8f5e-14fc2335552f",
+  "name": "Phase 22 - Stage 3 (public product specifications)",
+  "description": "Prepared by Claude for the user to run ONCE from the repository root; not executed by Claude. Requires the Stage 3 backend change to be running. MUTATES DATA: creates one Specification document on the Air Fryer fixture and raises viewCount on the Air Fryer (+4) and the Fridge (+1). Any failed check stops the run. A rerun is stopped by the guard in S04.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "auth": {
+  "type": "bearer",
+  "bearer": [
+   {
+    "key": "token",
+    "value": "{{token}}",
+    "type": "string"
+   }
+  ]
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('STAGE 3 ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  var VOLATILE = ['viewCount', 'updatedAt'];\n  // Public product detail. baseKey: environment key holding the seller-read baseline of the product.\n  // spec: the exact specifications value expected (object or null). views: detail calls made so far on this product, including this one.\n  H.detail = function (baseKey, spec, views) {\n    var p = json.data || {}; var base = JSON.parse(pm.environment.get(baseKey) || '{}');\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('success / message contract unchanged; exactly { success, message, data }', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Product fetched successfully'); pm.expect(Object.keys(json).sort()).to.eql(['data', 'message', 'success']); });\n    H.check('every existing product field is present with its previous value (only viewCount and updatedAt may differ)', function () {\n      pm.expect(Object.keys(base).length).to.be.above(15);\n      Object.keys(base).forEach(function (k) { pm.expect(p, 'field ' + k).to.have.property(k); if (VOLATILE.indexOf(k) === -1) { pm.expect(JSON.stringify(p[k]), 'field ' + k).to.eql(JSON.stringify(base[k])); } });\n    });\n    H.check('data keys are exactly the product fields plus \"specifications\" - no Specification metadata', function () {\n      pm.expect(Object.keys(p).sort()).to.eql(Object.keys(base).concat(['specifications']).sort());\n      pm.expect(p).to.not.have.property('productId'); pm.expect(p).to.not.have.property('specification');\n      pm.expect(p._id).to.eql(base._id); pm.expect(p.sellerId).to.eql(base.sellerId); pm.expect(p.createdAt).to.eql(base.createdAt); pm.expect(p.__v).to.eql(base.__v);\n    });\n    H.check(spec === null ? 'specifications is present and exactly null' : 'specifications is exactly the seller-entered object', function () {\n      pm.expect(Object.prototype.hasOwnProperty.call(p, 'specifications')).to.eql(true);\n      if (spec === null) { pm.expect(p.specifications).to.eql(null); } else { pm.expect(p.specifications).to.eql(spec); pm.expect(p.specifications).to.not.have.property('_id'); pm.expect(p.specifications).to.not.have.property('sellerId'); pm.expect(p.specifications).to.not.have.property('productId'); }\n    });\n    H.check('viewCount is baseline + ' + views + ' (one increment per detail call)', function () { pm.expect(p.viewCount).to.eql(base.viewCount + views); });\n  };\n  return H;\n})",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Setup, guards and baselines (read-only)",
+   "item": [
+    {
+     "name": "S01 Seller login",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"sellerId\", \"applianceId\", \"fryerId\", \"fridgeId\", \"fryerBaseline\", \"fridgeBaseline\", \"baselineProductCount\", \"otherFingerprints\", \"gFryerId\", \"gSpecFryerId\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S02 Discover the two Stage 2 fixtures and record baselines",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const mine = json.data || [];",
+         "const fryer = mine.filter(function (p) { return p.name === \"Philips Air Fryer (Phase 22 S2)\"; }); const fridge = mine.filter(function (p) { return p.name === \"Samsung Double Door Fridge (Phase 22 S2)\"; });",
+         "check('exactly one Air Fryer and one Fridge fixture, both active', function () { pm.expect(fryer.length).to.eql(1); pm.expect(fridge.length).to.eql(1); pm.expect(fryer[0].status).to.eql('active'); pm.expect(fridge[0].status).to.eql('active'); });",
+         "check('the seller product shape has no \"specifications\" field', function () { mine.forEach(function (p) { pm.expect(p, p.name).to.not.have.property('specifications'); }); });",
+         "if (!H.failed()) { pm.environment.set('fryerId', fryer[0]._id); pm.environment.set('fridgeId', fridge[0]._id); pm.environment.set('sellerId', fryer[0].sellerId);",
+         "  pm.environment.set('fryerBaseline', JSON.stringify(fryer[0])); pm.environment.set('fridgeBaseline', JSON.stringify(fridge[0])); pm.environment.set('baselineProductCount', String(mine.length));",
+         "  const fp = {}; mine.forEach(function (p) { if (p._id !== fryer[0]._id && p._id !== fridge[0]._id) { fp[p._id] = [p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); } }); pm.environment.set('otherFingerprints', JSON.stringify(fp)); }",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      }
+     }
+    },
+    {
+     "name": "S03 Discover Appliance (for the browse shape check)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const h = (json.data || []).filter(function (d) { return d.name === 'Appliance'; });",
+         "check('exactly one Appliance category', function () { pm.expect(h.length).to.eql(1); });",
+         "if (!H.failed()) pm.environment.set('applianceId', h[0]._id);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/categories",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "categories"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S04 RERUN GUARD - the Air Fryer has no specification yet (seller read, 404)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Specifications not found for this product\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fryerId}}"
+       ]
+      }
+     }
+    },
+    {
+     "name": "S05 Baseline - the Fridge has no specification (seller read, 404); opens the create gate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Specifications not found for this product\"); });",
+         "check('every value needed by the run is present', function () { ['token', 'sellerId', 'applianceId', 'fryerId', 'fridgeId', 'fryerBaseline', 'fridgeBaseline', 'otherFingerprints'].forEach(function (k) { pm.expect(env(k), k).to.be.a('string').and.not.empty; }); });",
+         "if (!H.failed()) pm.environment.set('gFryerId', env('fryerId'));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fridgeId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fridgeId}}"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Detail before any specification exists",
+   "item": [
+    {
+     "name": "A01 Guest detail of the Air Fryer BEFORE any specification exists -> specifications: null",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.detail('fryerBaseline', null, 1);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/view/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "view",
+        "{{fryerId}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Seller creates the specification",
+   "item": [
+    {
+     "name": "B01 Seller creates the Air Fryer specification",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "if (!pm.environment.get('gFryerId')) {",
+         "  console.log('STAGE 3 GATE CLOSED: the guards did not all pass - this request has no valid target and the API will reject it without changing data.');",
+         "  if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+         "}"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 201', function () { pm.response.to.have.status(201); });",
+         "const s = json.data || {};",
+         "check('message; stored for this product and seller', function () { pm.expect(json.message).to.eql('Specifications created successfully'); pm.expect(s.productId).to.eql(env('fryerId')); pm.expect(s.sellerId).to.eql(env('sellerId')); });",
+         "check('stored specifications equal the submitted object', function () { pm.expect(s.specifications).to.eql({\"Brand\": \"Philips\", \"Model Number\": \"P22S3-AF-001\", \"Manufacturer\": \"Phase 22 Stage 3 test manufacturer\", \"Country of Origin\": \"India\", \"Included Components\": [\"Air fryer\", \"Frying basket\", \"User manual\"], \"Part Number\": \"P22S3-PN-001\", \"Importer\": \"Phase 22 Stage 3 test importer\", \"Capacity\": \"4.1 Litres\", \"Item Dimensions\": {\"Length\": \"30 cm\", \"Width\": \"28 cm\", \"Height\": \"32 cm\"}}); });",
+         "if (!H.failed()) pm.environment.set('gSpecFryerId', env('fryerId'));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{gFryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{gFryerId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"specifications\": {\n    \"Brand\": \"Philips\",\n    \"Model Number\": \"P22S3-AF-001\",\n    \"Manufacturer\": \"Phase 22 Stage 3 test manufacturer\",\n    \"Country of Origin\": \"India\",\n    \"Included Components\": [\n      \"Air fryer\",\n      \"Frying basket\",\n      \"User manual\"\n    ],\n    \"Part Number\": \"P22S3-PN-001\",\n    \"Importer\": \"Phase 22 Stage 3 test importer\",\n    \"Capacity\": \"4.1 Litres\",\n    \"Item Dimensions\": {\n      \"Length\": \"30 cm\",\n      \"Width\": \"28 cm\",\n      \"Height\": \"32 cm\"\n    }\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "B02 Duplicate create (409)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 409', function () { pm.response.to.have.status(409); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Specifications already exist for this product. Use update instead\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{gSpecFryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{gSpecFryerId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"specifications\": {\n    \"Duplicate\": \"must be rejected\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "B03 Seller reads the specification back",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller read returns the stored object with its own metadata', function () { pm.expect(json.data.specifications).to.eql({\"Brand\": \"Philips\", \"Model Number\": \"P22S3-AF-001\", \"Manufacturer\": \"Phase 22 Stage 3 test manufacturer\", \"Country of Origin\": \"India\", \"Included Components\": [\"Air fryer\", \"Frying basket\", \"User manual\"], \"Part Number\": \"P22S3-PN-001\", \"Importer\": \"Phase 22 Stage 3 test importer\", \"Capacity\": \"4.1 Litres\", \"Item Dimensions\": {\"Length\": \"30 cm\", \"Width\": \"28 cm\", \"Height\": \"32 cm\"}}); pm.expect(json.data.productId).to.eql(env('fryerId')); pm.expect(json.data.sellerId).to.eql(env('sellerId')); pm.expect(json.data._id).to.be.a('string'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fryerId}}"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Public detail exposes the specification object",
+   "item": [
+    {
+     "name": "C01 Guest detail of the Air Fryer -> exactly the specification object, no metadata",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.detail('fryerBaseline', {\"Brand\": \"Philips\", \"Model Number\": \"P22S3-AF-001\", \"Manufacturer\": \"Phase 22 Stage 3 test manufacturer\", \"Country of Origin\": \"India\", \"Included Components\": [\"Air fryer\", \"Frying basket\", \"User manual\"], \"Part Number\": \"P22S3-PN-001\", \"Importer\": \"Phase 22 Stage 3 test importer\", \"Capacity\": \"4.1 Litres\", \"Item Dimensions\": {\"Length\": \"30 cm\", \"Width\": \"28 cm\", \"Height\": \"32 cm\"}}, 2);",
+         "check('nested and list values come through unchanged', function () { pm.expect(json.data.specifications['Included Components']).to.eql(['Air fryer', 'Frying basket', 'User manual']); pm.expect(json.data.specifications['Item Dimensions']).to.eql({ Length: '30 cm', Width: '28 cm', Height: '32 cm' }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/view/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "view",
+        "{{fryerId}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C02 Seller merges two keys into the specification",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('merge keeps earlier keys, changes Capacity, adds Warranty', function () { pm.expect(json.message).to.eql('Specifications updated successfully'); pm.expect(json.data.specifications).to.eql({\"Brand\": \"Philips\", \"Model Number\": \"P22S3-AF-001\", \"Manufacturer\": \"Phase 22 Stage 3 test manufacturer\", \"Country of Origin\": \"India\", \"Included Components\": [\"Air fryer\", \"Frying basket\", \"User manual\"], \"Part Number\": \"P22S3-PN-001\", \"Importer\": \"Phase 22 Stage 3 test importer\", \"Capacity\": \"4.2 Litres\", \"Item Dimensions\": {\"Length\": \"30 cm\", \"Width\": \"28 cm\", \"Height\": \"32 cm\"}, \"Warranty\": \"2 years\"}); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{gSpecFryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{gSpecFryerId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"specifications\": {\n    \"Capacity\": \"4.2 Litres\",\n    \"Warranty\": \"2 years\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "C03 Guest detail reflects the merged specification",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.detail('fryerBaseline', {\"Brand\": \"Philips\", \"Model Number\": \"P22S3-AF-001\", \"Manufacturer\": \"Phase 22 Stage 3 test manufacturer\", \"Country of Origin\": \"India\", \"Included Components\": [\"Air fryer\", \"Frying basket\", \"User manual\"], \"Part Number\": \"P22S3-PN-001\", \"Importer\": \"Phase 22 Stage 3 test importer\", \"Capacity\": \"4.2 Litres\", \"Item Dimensions\": {\"Length\": \"30 cm\", \"Width\": \"28 cm\", \"Height\": \"32 cm\"}, \"Warranty\": \"2 years\"}, 3);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/view/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "view",
+        "{{fryerId}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C04 Detail with the seller token attached -> same response as a guest",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.detail('fryerBaseline', {\"Brand\": \"Philips\", \"Model Number\": \"P22S3-AF-001\", \"Manufacturer\": \"Phase 22 Stage 3 test manufacturer\", \"Country of Origin\": \"India\", \"Included Components\": [\"Air fryer\", \"Frying basket\", \"User manual\"], \"Part Number\": \"P22S3-PN-001\", \"Importer\": \"Phase 22 Stage 3 test importer\", \"Capacity\": \"4.2 Litres\", \"Item Dimensions\": {\"Length\": \"30 cm\", \"Width\": \"28 cm\", \"Height\": \"32 cm\"}, \"Warranty\": \"2 years\"}, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/view/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "view",
+        "{{fryerId}}"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Product without a specification",
+   "item": [
+    {
+     "name": "D01 Guest detail of the Fridge (no Specification document) -> specifications: null",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.detail('fridgeBaseline', null, 1);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/view/{{fridgeId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "view",
+        "{{fridgeId}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Invalid product ids",
+   "item": [
+    {
+     "name": "E01 Detail of a nonexistent product (404)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Product not found\"); });",
+         "check('no data and no specifications in the error response', function () { pm.expect(json).to.not.have.property('data'); pm.expect(json).to.not.have.property('specifications'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/view/000000000000000000000000",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "view",
+        "000000000000000000000000"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "E02 Detail with a malformed id (400)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 400', function () { pm.response.to.have.status(400); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Invalid product id\"); });",
+         "check('no data and no specifications in the error response', function () { pm.expect(json).to.not.have.property('data'); pm.expect(json).to.not.have.property('specifications'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/view/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "view",
+        "not-an-id"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Seller specification routes stay protected",
+   "item": [
+    {
+     "name": "F01 Specification READ without a token (401) - the seller route stays private",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 401', function () { pm.response.to.have.status(401); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Not authorized, no token provided\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fryerId}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F02 Specification CREATE without a token (401)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 401', function () { pm.response.to.have.status(401); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Not authorized, no token provided\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fridgeId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fridgeId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"specifications\": {\n    \"Unauthorized\": \"must be rejected\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F03 Specification UPDATE without a token (401)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 401', function () { pm.response.to.have.status(401); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Not authorized, no token provided\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fryerId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"specifications\": {\n    \"Unauthorized\": \"must be rejected\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F04 Specification DELETE without a token (401)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 401', function () { pm.response.to.have.status(401); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Not authorized, no token provided\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fryerId}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F05 Create on a nonexistent product (404)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Product not found\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/000000000000000000000000",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "000000000000000000000000"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"specifications\": {\n    \"Orphan\": \"must be rejected\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "F06 Create with a malformed product id (400)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 400', function () { pm.response.to.have.status(400); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Invalid product id\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "not-an-id"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"specifications\": {\n    \"Orphan\": \"must be rejected\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "F07 Create without a specifications object (400)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 400', function () { pm.response.to.have.status(400); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Please provide specifications\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{gSpecFryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{gSpecFryerId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "F08 Seller read - the rejected requests changed nothing",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('specification is still exactly the merged object', function () { pm.expect(json.data.specifications).to.eql({\"Brand\": \"Philips\", \"Model Number\": \"P22S3-AF-001\", \"Manufacturer\": \"Phase 22 Stage 3 test manufacturer\", \"Country of Origin\": \"India\", \"Included Components\": [\"Air fryer\", \"Frying basket\", \"User manual\"], \"Part Number\": \"P22S3-PN-001\", \"Importer\": \"Phase 22 Stage 3 test importer\", \"Capacity\": \"4.2 Litres\", \"Item Dimensions\": {\"Length\": \"30 cm\", \"Width\": \"28 cm\", \"Height\": \"32 cm\"}, \"Warranty\": \"2 years\"}); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fryerId}}"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "7 Unchanged shapes and final accounting",
+   "item": [
+    {
+     "name": "G01 Browse categoryId=Appliance - list rows carry no specifications",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const rows = json.data || [];",
+         "check('the Air Fryer and the Fridge are listed', function () { pm.expect(rows.filter(function (p) { return p._id === env('fryerId'); }).length).to.eql(1); pm.expect(rows.filter(function (p) { return p._id === env('fridgeId'); }).length).to.eql(1); });",
+         "check('no row or product carries a \"specifications\" key (list / seller shapes unchanged)', function () { rows.forEach(function (p) { pm.expect(p, p.name).to.not.have.property('specifications'); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products?categoryId={{applianceId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products"
+       ],
+       "query": [
+        {
+         "key": "categoryId",
+         "value": "{{applianceId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "G02 Keyword search q=Philips - rows carry no specifications",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const rows = json.data || [];",
+         "check('the Air Fryer is found', function () { pm.expect(rows.filter(function (p) { return p._id === env('fryerId'); }).length).to.eql(1); });",
+         "check('no row or product carries a \"specifications\" key (list / seller shapes unchanged)', function () { rows.forEach(function (p) { pm.expect(p, p.name).to.not.have.property('specifications'); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/search?q=Philips",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "q",
+         "value": "Philips"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "G03 Seller read of the Air Fryer - shape unchanged; viewCount is exactly baseline + 4",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const p = json.data || {}; const base = JSON.parse(env('fryerBaseline')); const rows = [p];",
+         "check('no row or product carries a \"specifications\" key (list / seller shapes unchanged)', function () { rows.forEach(function (p) { pm.expect(p, p.name).to.not.have.property('specifications'); }); });",
+         "check('viewCount is exactly baseline + 4 (the four detail calls)', function () { pm.expect(p.viewCount).to.eql(base.viewCount + 4); });",
+         "check('same keys as before; every non-volatile field unchanged', function () { pm.expect(Object.keys(p).sort()).to.eql(Object.keys(base).sort()); Object.keys(base).forEach(function (k) { if (['viewCount', 'updatedAt'].indexOf(k) === -1) pm.expect(JSON.stringify(p[k]), k).to.eql(JSON.stringify(base[k])); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/{{fryerId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "{{fryerId}}"
+       ]
+      }
+     }
+    },
+    {
+     "name": "G04 Seller read of the Fridge - shape unchanged; viewCount is exactly baseline + 1",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const p = json.data || {}; const base = JSON.parse(env('fridgeBaseline')); const rows = [p];",
+         "check('no row or product carries a \"specifications\" key (list / seller shapes unchanged)', function () { rows.forEach(function (p) { pm.expect(p, p.name).to.not.have.property('specifications'); }); });",
+         "check('viewCount is exactly baseline + 1 (the one detail call)', function () { pm.expect(p.viewCount).to.eql(base.viewCount + 1); });",
+         "check('same keys as before; every non-volatile field unchanged', function () { pm.expect(Object.keys(p).sort()).to.eql(Object.keys(base).sort()); Object.keys(base).forEach(function (k) { if (['viewCount', 'updatedAt'].indexOf(k) === -1) pm.expect(JSON.stringify(p[k]), k).to.eql(JSON.stringify(base[k])); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/{{fridgeId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "{{fridgeId}}"
+       ]
+      }
+     }
+    },
+    {
+     "name": "G05 Seller product list - same count; every other product untouched",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const rows = json.data || []; const fp = JSON.parse(env('otherFingerprints') || '{}');",
+         "check('no row or product carries a \"specifications\" key (list / seller shapes unchanged)', function () { rows.forEach(function (p) { pm.expect(p, p.name).to.not.have.property('specifications'); }); });",
+         "check('product count unchanged (no product was created or deleted)', function () { pm.expect(rows.length).to.eql(Number(env('baselineProductCount'))); });",
+         "check('every product other than the two fixtures is unchanged, including viewCount and updatedAt', function () { pm.expect(Object.keys(fp).length).to.eql(rows.length - 2); Object.keys(fp).forEach(function (id) { const p = rows.filter(function (x) { return x._id === id; })[0]; pm.expect(p, id).to.exist; pm.expect([p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'), p.name).to.eql(fp[id]); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      }
+     }
+    },
+    {
+     "name": "G06 Final - the Fridge still has no specification (seller read, 404)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, exact message', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(\"Specifications not found for this product\"); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('STAGE 3 COMPLETE. Do not rerun: the rerun guard (S04) will stop a second run.');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/specification/{{fridgeId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "specification",
+        "{{fridgeId}}"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

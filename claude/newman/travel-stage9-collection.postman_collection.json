@@ -1,0 +1,1002 @@
+{
+ "info": {
+  "_postman_id": "4c4ba519-c2e0-47ba-a6d8-a17bfab16935",
+  "name": "Travel Stage 9 - Visa Services (information only)",
+  "description": "Prepared by Claude for the user to run from the repository root; not executed by Claude against the live backend. READ-ONLY: every travel request is a GET (plus write attempts that must be answered 404 because no write route exists); the only other POST is the existing seller login. All travel data is FICTITIOUS internal catalogue data, not live availability; no booking, payment, PNR, ticketing or cancellation exists. Requires nothing beyond the Travel Stage 1 taxonomy (no fixture) and the backend restarted with the Stage 3-10 travel modules. EXPIRY: dates before today (Asia/Kolkata) are rejected, so this suite passes only until 2027-12-15 inclusive. Any failed check stops the run. May be rerun.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('TRAVEL ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p._id, p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  H.overview = function (d) { d = d || {}; return JSON.stringify([d.productStatistics, d.customerStatistics, d.revenueStatistics, d.stockAlerts, (d.productViewStatistics || {}).totalViews]); };\n  // A successful catalogue response: exact message, exact data (computed independently when the suite was built).\n  H.ok = function (message, expected, cfg) {\n    cfg = cfg || {};\n    var d = json.data || {};\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success true, message \"' + message + '\"', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql(message); });\n    H.check('data source is labelled \"' + expected.dataSource + '\"', function () { pm.expect(d.dataSource).to.eql(expected.dataSource); });\n    if (cfg.listKey) {\n      H.check('exactly the expected items, in the expected order (' + expected[cfg.listKey].length + ')', function () {\n        pm.expect((d[cfg.listKey] || []).map(function (x) { return x._id || x.key; })).to.eql(expected[cfg.listKey].map(function (x) { return x._id || x.key; }));\n      });\n    }\n    if (cfg.hidden) {\n      H.check('internal catalogue fields are never exposed (' + cfg.hidden.join(', ') + ')', function () {\n        var items = cfg.listKey ? (d[cfg.listKey] || []) : [d[cfg.itemKey] || {}];\n        items.forEach(function (x) { cfg.hidden.forEach(function (k) { pm.expect(x, k).to.not.have.property(k); }); });\n      });\n    }\n    H.check('data is exactly the expected response (every field and value)', function () { pm.expect(d).to.eql(expected); });\n  };\n  H.bad = function (pattern) {\n    H.check('Status code is 400', function () { pm.response.to.have.status(400); });\n    H.check('success is false and no data is returned', function () { pm.expect(json.success).to.eql(false); pm.expect(json).to.not.have.property('data'); });\n    H.check('message explains the rejection', function () { pm.expect(json.message).to.be.a('string'); pm.expect(json.message).to.match(pattern); });\n  };\n  H.notFound = function (message) {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('success false, message \"' + message + '\", no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(message); pm.expect(json).to.not.have.property('data'); });\n  };\n  H.noRoute = function () {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('answered by the application 404 handler (no such route exists)', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.match(/^Route .* not found$/); pm.expect(json).to.not.have.property('data'); });\n  };\n  return H;\n})",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Baselines",
+   "item": [
+    {
+     "name": "A01 Seller login (used only for the existing-module baselines)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"baseProducts\", \"baseOverview\", \"taxonomySnapshot\", \"firstSnapshot\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Baseline - fingerprint of every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "if (!H.failed()) pm.environment.set('baseProducts', JSON.stringify(list.map(H.fingerprint).sort()));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A03 Baseline - seller dashboard overview",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard statistics present', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "if (!H.failed()) pm.environment.set('baseOverview', H.overview(d));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A04 Baseline - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('Stage 1 taxonomy still has 9 groups and 51 entries', function () { const g = json.data.groups; pm.expect(g.length).to.eql(9); pm.expect(g.reduce(function (n, x) { return n + x.items.length; }, 0)).to.eql(51); });",
+         "if (!H.failed()) pm.environment.set('taxonomySnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Categories",
+   "item": [
+    {
+     "name": "C01 Visa Services - exact static content (no listings, no booking)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Visa service types fetched successfully\", {\"dataSource\": \"static-taxonomy\", \"group\": {\"key\": \"visa\", \"label\": \"Visa Services\"}, \"applicationsAvailable\": false, \"notice\": \"Visa Services is information-only in this release. No visa applications are taken or processed, and no eligibility, fee, document or processing-time information is provided. Check the official government or embassy source for the destination.\", \"services\": [{\"key\": \"tourist-visa\", \"label\": \"Tourist Visa\", \"description\": \"Visas for leisure travel and visiting family or friends.\"}, {\"key\": \"business-visa\", \"label\": \"Business Visa\", \"description\": \"Visas for business meetings, conferences and work-related visits.\"}, {\"key\": \"student-visa\", \"label\": \"Student Visa\", \"description\": \"Visas for study at a foreign institution.\"}, {\"key\": \"visa-assistance\", \"label\": \"Visa Assistance\", \"description\": \"General guidance on where to find official visa information.\"}]}, {\"listKey\": \"services\", \"itemKey\": null, \"hidden\": null});",
+         "check('every category maps an entry of the Stage 1 taxonomy group \"visa\", in order', function () { const g = JSON.parse(env('taxonomySnapshot')).data.groups.filter(function (x) { return x.key === \"visa\"; })[0]; pm.expect((json.data.services || []).map(function (c) { return [c.key, c.label]; })).to.eql(g.items.map(function (i) { return [i.key, i.label]; })); });",
+         "check('keys and labels come from the Stage 1 taxonomy', function () { pm.expect(json.data.group).to.eql({\"key\": \"visa\", \"label\": \"Visa Services\"}); });",
+         "if (!H.failed()) pm.environment.set('firstSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C02 Identical with a token and stray parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Visa service types fetched successfully\", {\"dataSource\": \"static-taxonomy\", \"group\": {\"key\": \"visa\", \"label\": \"Visa Services\"}, \"applicationsAvailable\": false, \"notice\": \"Visa Services is information-only in this release. No visa applications are taken or processed, and no eligibility, fee, document or processing-time information is provided. Check the official government or embassy source for the destination.\", \"services\": [{\"key\": \"tourist-visa\", \"label\": \"Tourist Visa\", \"description\": \"Visas for leisure travel and visiting family or friends.\"}, {\"key\": \"business-visa\", \"label\": \"Business Visa\", \"description\": \"Visas for business meetings, conferences and work-related visits.\"}, {\"key\": \"student-visa\", \"label\": \"Student Visa\", \"description\": \"Visas for study at a foreign institution.\"}, {\"key\": \"visa-assistance\", \"label\": \"Visa Assistance\", \"description\": \"General guidance on where to find official visa information.\"}]}, {\"listKey\": \"services\", \"itemKey\": null, \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services?x=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services"
+       ],
+       "query": [
+        {
+         "key": "x",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Category detail",
+   "item": [
+    {
+     "name": "D01 Tourist Visa",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Visa service type fetched successfully\", {\"dataSource\": \"static-taxonomy\", \"applicationsAvailable\": false, \"notice\": \"Visa Services is information-only in this release. No visa applications are taken or processed, and no eligibility, fee, document or processing-time information is provided. Check the official government or embassy source for the destination.\", \"service\": {\"key\": \"tourist-visa\", \"label\": \"Tourist Visa\", \"description\": \"Visas for leisure travel and visiting family or friends.\"}}, {\"listKey\": null, \"itemKey\": \"service\", \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services/tourist-visa",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services",
+        "tourist-visa"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Business Visa",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Visa service type fetched successfully\", {\"dataSource\": \"static-taxonomy\", \"applicationsAvailable\": false, \"notice\": \"Visa Services is information-only in this release. No visa applications are taken or processed, and no eligibility, fee, document or processing-time information is provided. Check the official government or embassy source for the destination.\", \"service\": {\"key\": \"business-visa\", \"label\": \"Business Visa\", \"description\": \"Visas for business meetings, conferences and work-related visits.\"}}, {\"listKey\": null, \"itemKey\": \"service\", \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services/business-visa",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services",
+        "business-visa"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Student Visa",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Visa service type fetched successfully\", {\"dataSource\": \"static-taxonomy\", \"applicationsAvailable\": false, \"notice\": \"Visa Services is information-only in this release. No visa applications are taken or processed, and no eligibility, fee, document or processing-time information is provided. Check the official government or embassy source for the destination.\", \"service\": {\"key\": \"student-visa\", \"label\": \"Student Visa\", \"description\": \"Visas for study at a foreign institution.\"}}, {\"listKey\": null, \"itemKey\": \"service\", \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services/student-visa",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services",
+        "student-visa"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D04 Visa Assistance",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Visa service type fetched successfully\", {\"dataSource\": \"static-taxonomy\", \"applicationsAvailable\": false, \"notice\": \"Visa Services is information-only in this release. No visa applications are taken or processed, and no eligibility, fee, document or processing-time information is provided. Check the official government or embassy source for the destination.\", \"service\": {\"key\": \"visa-assistance\", \"label\": \"Visa Assistance\", \"description\": \"General guidance on where to find official visa information.\"}}, {\"listKey\": null, \"itemKey\": \"service\", \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services/visa-assistance",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services",
+        "visa-assistance"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D05 Unknown key is not found",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Visa service type not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services/unknown-thing",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services",
+        "unknown-thing"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D06 Key in the wrong format",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Invalid visa service key$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services/TOURIST-VISA",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services",
+        "TOURIST-VISA"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Absent write and booking routes",
+   "item": [
+    {
+     "name": "X01 No write route - POST /api/travel/visa/services",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"key\": \"x\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X02 No write route - PUT /api/travel/visa/services/:key",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services/tourist-visa",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services",
+        "tourist-visa"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"label\": \"x\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X03 No write route - DELETE /api/travel/visa/services/:key",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services/tourist-visa",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services",
+        "tourist-visa"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X04 No booking or application route - POST /api/travel/visa/applications",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/applications",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "applications"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"key\": \"x\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X05 No such path - GET /api/travel/visa",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Untouched proof",
+   "item": [
+    {
+     "name": "Z01 Untouched - every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('every seller product unchanged since the start', function () { pm.expect(JSON.stringify((json.data || []).map(H.fingerprint).sort())).to.eql(env('baseProducts')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z02 Untouched - seller dashboard overview (orders, revenue, payments, stock, views)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('dashboard figures identical to the start', function () { pm.expect(H.overview(json.data)).to.eql(env('baseOverview')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z03 Untouched - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('byte-identical to the start', function () { pm.expect(JSON.stringify(json)).to.eql(env('taxonomySnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z04 C01 services unchanged after every request above",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('response identical to the first request of this suite (nothing was created, changed or removed)', function () { pm.expect(JSON.stringify(json)).to.eql(env('firstSnapshot')); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('TRAVEL STAGE 9 COMPLETE. Read-only; may be rerun until 2027-12-15 (Asia/Kolkata).');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/visa/services",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "visa",
+        "services"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

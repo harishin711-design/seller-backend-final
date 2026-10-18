@@ -1,0 +1,547 @@
+{
+  "info": {
+    "_postman_id": "a1e20000-run2-0000-subset-000000000003",
+    "name": "Phase 20 — Newman Run 2 (Auto-Prepared, Real Advertisement Lifecycle)",
+    "description": "AUTO-GENERATED — prepared by Claude for the user's explicit review/execution, not executed by Claude. Supersedes the run-1 READY subset by including it plus a new, isolated advertisement lifecycle (create -> pause -> resume -> remove) built on a freshly discovered-or-created demo product. Every request is copied verbatim (URL, body, auth, test script) from the live Postman collection 'My Collection' (id d8e40cbb-72b6-4dd6-a902-1e93ffdb7e1c), except: (1) two items' test scripts have one added line each to set a productSource marker variable, and (2) two items carry a small pre-request skip-guard script so the product-creation branch only runs when discovery found nothing. Both additions are noted inline below. The live Postman collection itself was not modified. No advertisement is reused or removed except the one this run creates itself. Two local files (already present on disk, not created or modified by Claude) are referenced as multipart upload sources: uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png (an existing real ad image, read-only) and POSTMAN_TEST_GUIDE.md (an existing harmless doc, used only to prove the wrong-file-type upload is rejected).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [ { "key": "token", "value": "{{token}}", "type": "string" } ]
+  },
+  "item": [
+    {
+      "name": "00 — Get a fresh token (prerequisite)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/login", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "login"] },
+        "auth": { "type": "noauth" },
+        "description": "Unchanged from run 1. Issues a seller JWT only — no business-data side effects."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const response = pm.response.json();",
+        "if (response.token) { pm.environment.set('token', response.token); console.log('Token saved successfully!'); }",
+        "pm.test('Token received', function () { pm.expect(response.token).to.be.a('string'); });"
+      ] } } ]
+    },
+    {
+      "name": "05 — Create Advertisement — Missing Token",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description.", "type": "text" },
+          { "key": "media", "type": "file", "src": [] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "auth": { "type": "noauth" },
+        "description": "Unchanged from run 1. Expects 401."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "05 — Create Advertisement — Malformed Token",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description.", "type": "text" },
+          { "key": "media", "type": "file", "src": [] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "this-is-not-a-valid-jwt", "type": "string" } ] },
+        "description": "Unchanged from run 1. Expects 401."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "05 — List Advertisements — Missing Token",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "auth": { "type": "noauth" },
+        "description": "Unchanged from run 1. Expects 401."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "01 — All category (verify Fashion still exists)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/categories", "host": ["localhost"], "port": "5000", "path": ["api", "categories"] },
+        "description": "Copied verbatim ('All category', public). Read-only verification — does not write {{categoryId}}, only confirms it still resolves to a real category named Fashion."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const match = (json.data || []).find(c => c._id === pm.environment.get('categoryId'));",
+        "pm.test('categoryId still resolves to a real category', function () { pm.expect(match).to.exist; });",
+        "if (match) { console.log('Verified category name: ' + match.name); }"
+      ] } } ]
+    },
+    {
+      "name": "01 — Get Subcategories under Fashion (verify Men still exists)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/subcategories?categoryId=6a508402119f4a84af9465e1", "host": ["localhost"], "port": "5000", "path": ["api", "subcategories"], "query": [ { "key": "categoryId", "value": "6a508402119f4a84af9465e1" } ] },
+        "description": "Copied verbatim (public). Read-only verification — confirms {{subcategoryId}} (Men) still resolves under Fashion."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const match = (json.data || []).find(s => s._id === pm.environment.get('subcategoryId'));",
+        "pm.test('subcategoryId still resolves under Fashion', function () { pm.expect(match).to.exist; });"
+      ] } } ]
+    },
+    {
+      "name": "01 — Get SubSubcategories under Men (capture subsubcategoryId)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/subsubcategories?subcategoryId=6a508402119f4a84af9465e2", "host": ["localhost"], "port": "5000", "path": ["api", "subsubcategories"], "query": [ { "key": "subcategoryId", "value": "6a508402119f4a84af9465e2" } ] },
+        "description": "Copied verbatim (public). {{subsubcategoryId}} is currently blank — this captures the first real sub-subcategory under Men into it, only if it is not already set (never overwrites an existing value)."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const list = json.data || [];",
+        "pm.test('at least one sub-subcategory exists under Men', function () { pm.expect(list.length).to.be.greaterThan(0); });",
+        "const existing = pm.environment.get('subsubcategoryId');",
+        "if (!existing && list.length > 0) { pm.environment.set('subsubcategoryId', list[0]._id); console.log('Captured subsubcategoryId: ' + list[0]._id); }"
+      ] } } ]
+    },
+    {
+      "name": "02 — Discover existing demo product (Regression — Inventory Phase 1)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/products/my", "host": ["localhost"], "port": "5000", "path": ["api", "products", "my"] },
+        "description": "Copied verbatim ('Regression — Inventory Phase 1 (Product CRUD)'). Used here as a discovery step: looks for an existing product of this seller's that already belongs to the Fashion -> Men -> [captured subsubcategory] chain. If found, reuses it (sets productId, productSource=discovered). If not found, leaves productId blank and sets productSource=none so the next item knows to create one."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const catId = pm.environment.get('categoryId');",
+        "const subId = pm.environment.get('subcategoryId');",
+        "const subsubId = pm.environment.get('subsubcategoryId');",
+        "const list = json.data || [];",
+        "const match = list.find(p => p.categoryId === catId && p.subcategoryId === subId && p.subSubCategoryId === subsubId);",
+        "if (match) {",
+        "  pm.environment.set('productId', match._id);",
+        "  pm.environment.set('productSource', 'discovered');",
+        "  console.log('Reusing existing demo product: ' + match._id);",
+        "} else {",
+        "  pm.environment.set('productSource', 'none');",
+        "  console.log('No existing product matches the Fashion/Men/subsubcategory chain — will create one.');",
+        "}"
+      ] } } ]
+    },
+    {
+      "name": "02 — Create Product — Happy Path (only if no existing product was found)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"productName\": \"Men Formal Shirt\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"subcategoryId\": \"{{subcategoryId}}\",\n  \"subsubcategoryId\": \"{{subsubcategoryId}}\",\n  \"size\": \"M\",\n  \"quantity\": 10,\n  \"color\": \"Black\",\n  \"brand\": \"Peter England\",\n  \"actualPrice\": 1499,\n  \"discountPrice\": 1199,\n  \"returnStatus\": \"Returnable (Within 7 days)\",\n  \"description\": \"Men formal shirt\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/products", "host": ["localhost"], "port": "5000", "path": ["api", "products"] },
+        "description": "Copied verbatim ('Create Product — Happy Path'), body unchanged. SIDE EFFECT: creates one new real Product document, owned by the demo seller, ONLY when the discovery step above found nothing. Skipped entirely (via pre-request script) when an existing valid product was found."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (pm.environment.get('productSource') === 'discovered') {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') {",
+          "    console.log('Skipping Create Product — an existing valid product was already found.');",
+          "    pm.execution.skipRequest();",
+          "  } else {",
+          "    console.log('WARNING: pm.execution.skipRequest() not available in this Newman version — this request will run even though an existing product was found. Review manually.');",
+          "  }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+          "const json = pm.response.json();",
+          "pm.test('success is true', () => pm.expect(json.success).to.be.true);",
+          "pm.test('response has product data with _id', () => pm.expect(json.data && json.data._id).to.be.a('string'));",
+          "pm.test('brand persisted correctly', () => pm.expect(json.data.brand).to.eql('Peter England'));",
+          "pm.test('size persisted correctly', () => pm.expect(json.data.size).to.eql('M'));",
+          "pm.test('color persisted correctly', () => pm.expect(json.data.color).to.eql('Black'));",
+          "pm.test('returnStatus persisted correctly', () => pm.expect(json.data.returnStatus).to.eql('Returnable (Within 7 days)'));",
+          "pm.test('sellerId set from token, not spoofable', () => pm.expect(json.data.sellerId).to.be.a('string'));",
+          "if (json.data && json.data._id) { pm.environment.set('productId', json.data._id); pm.environment.set('productSource', 'created'); }"
+        ] } }
+      ]
+    },
+    {
+      "name": "02 — Get Created Product — Verify All Fields (only if a product was just created)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/products/{{productId}}", "host": ["localhost"], "port": "5000", "path": ["api", "products", "{{productId}}"] },
+        "description": "Copied verbatim. Its assertions hardcode the exact 'Men Formal Shirt' body above, so it is only meaningful right after that specific creation — skipped when an existing (different) product was reused instead."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (pm.environment.get('productSource') !== 'created') {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') {",
+          "    console.log('Skipping product verify — no new product was created this run.');",
+          "    pm.execution.skipRequest();",
+          "  } else {",
+          "    console.log('WARNING: pm.execution.skipRequest() not available — this request may run against a reused product and its hardcoded assertions may fail for the wrong reason.');",
+          "  }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const p = pm.response.json().data;",
+          "pm.test('productName/name', () => pm.expect(p.name).to.eql('Men Formal Shirt'));",
+          "pm.test('brand', () => pm.expect(p.brand).to.eql('Peter England'));",
+          "pm.test('categoryId matches', () => pm.expect(p.categoryId).to.eql(pm.environment.get('categoryId')));",
+          "pm.test('subcategoryId matches', () => pm.expect(p.subcategoryId).to.eql(pm.environment.get('subcategoryId')));",
+          "pm.test('subSubCategoryId matches', () => pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('subsubcategoryId')));",
+          "pm.test('sellerId present (ownership)', () => pm.expect(p.sellerId).to.be.a('string'));"
+        ] } }
+      ]
+    },
+    {
+      "name": "03 — Create Advertisement — Invalid Ad Type",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "clearance_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description", "type": "text" }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim. Confirmed by reading advertisement/controllers/advertisementController.js: the adType check (line ~83) runs BEFORE the media-presence check, so this correctly returns 400 with no media attached at all — no file needed despite the live request's own description suggesting one."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+        "const json = pm.response.json();",
+        "pm.test('success is false', () => pm.expect(json.success).to.be.false);"
+      ] } } ]
+    },
+    {
+      "name": "03 — Create Advertisement — Empty Description",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "   ", "type": "text" }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim. Confirmed by code trace: the trimmed-description check runs before the media check — no file needed."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+        "const json = pm.response.json();",
+        "pm.test('success is false', () => pm.expect(json.success).to.be.false);"
+      ] } } ]
+    },
+    {
+      "name": "03 — Create Advertisement — Missing Required Field",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description", "type": "text" }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim (productId deliberately omitted). Confirmed by code trace: the required-fields check runs before the media check — no file needed."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+        "const json = pm.response.json();",
+        "pm.test('success is false', () => pm.expect(json.success).to.be.false);"
+      ] } } ]
+    },
+    {
+      "name": "03 — Create Advertisement — Invalid ObjectId",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "not-a-valid-objectid", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description", "type": "text" }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim. Confirmed by code trace: mongoose.Types.ObjectId.isValid() check runs before the media check — no file needed."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+        "const json = pm.response.json();",
+        "pm.test('success is false', () => pm.expect(json.success).to.be.false);"
+      ] } } ]
+    },
+    {
+      "name": "03 — Create Advertisement — Missing Media",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description", "type": "text" }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim. Deliberately no media field — expects 400 'Please upload one media file'."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+        "const json = pm.response.json();",
+        "pm.test('success is false', () => pm.expect(json.success).to.be.false);"
+      ] } } ]
+    },
+    {
+      "name": "03 — Create Advertisement — Category Not Found (needs real media)",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{nonexistentObjectId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description", "type": "text" },
+          { "key": "media", "type": "file", "src": ["uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim, media field now points at an existing on-disk PNG (read-only reference; Newman only reads and re-uploads its bytes, the source file is never modified or deleted). Confirmed by code trace: the media-presence check runs BEFORE the category lookup, so real media is required to reach the intended 'Category not found' check rather than failing earlier with the wrong message. This upload is rejected (404) so the temp copy multer writes is deleted server-side by the controller's own cleanupUploadedFile — no permanent new file results."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+        "const json = pm.response.json();",
+        "pm.test('success is false', () => pm.expect(json.success).to.be.false);"
+      ] } } ]
+    },
+    {
+      "name": "03 — Create Advertisement — Unsupported Media Type (needs a wrong-type file)",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description", "type": "text" },
+          { "key": "media", "type": "file", "src": ["POSTMAN_TEST_GUIDE.md"] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim, media field points at the project's own existing POSTMAN_TEST_GUIDE.md (harmless, already-existing, not modified) purely to exercise the disallowed-file-type rejection — a .md file is neither an allowed image nor video extension/mimetype. multer's fileFilter rejects it before it is ever written to disk, so no temp file results either way. DESIGN CHOICE — please confirm before running: if you'd rather this test used a dedicated placeholder file instead of an existing project doc, say so and this can be changed."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+        "const json = pm.response.json();",
+        "pm.test('success is false', () => pm.expect(json.success).to.be.false);"
+      ] } } ]
+    },
+    {
+      "name": "01 — Create Advertisement — Image Happy Path (creates the isolated test ad)",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description", "type": "text" },
+          { "key": "media", "type": "file", "src": ["uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim, media field now points at the existing on-disk PNG. SIDE EFFECT: creates ONE new, real, isolated Advertisement document (status starts 'active') and ONE new file physically saved under uploads/advertisements/ (multer writes a fresh copy under a new generated filename — the source PNG is untouched). This is the single new advertisement the rest of this run uses for Pause/Resume/Remove; no existing advertisement is reused or removed."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+        "const json = pm.response.json();",
+        "pm.test('success is true', () => pm.expect(json.success).to.be.true);",
+        "pm.test('response has data._id', () => pm.expect(json.data && json.data._id).to.be.a('string'));",
+        "pm.test('status is active', () => pm.expect(json.data.status).to.eql('active'));",
+        "pm.test('mediaType is image', () => pm.expect(json.data.mediaType).to.eql('image'));",
+        "if (json.data && json.data._id) { pm.environment.set('advertisementId', json.data._id); }"
+      ] } } ]
+    },
+    {
+      "name": "03 — Pause Advertisement — Happy Path",
+      "request": {
+        "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"paused\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{advertisementId}}/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{advertisementId}}", "status"] },
+        "description": "Copied verbatim. Pauses the advertisement just created above."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "pm.test('Advertisement status is now paused', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(true); pm.expect(json.data.status).to.eql('paused'); });"
+      ] } } ]
+    },
+    {
+      "name": "03 — Update Status — Invalid Status Value",
+      "request": {
+        "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"removed\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{advertisementId}}/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{advertisementId}}", "status"] },
+        "description": "Copied verbatim. Confirmed by code trace: rejected at the allow-list check before any save() call — does not change the ad's actual status, safe to run between Pause and Resume."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "03 — Update Status — Missing Status Field",
+      "request": {
+        "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{advertisementId}}/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{advertisementId}}", "status"] },
+        "description": "Copied verbatim. Confirmed by code trace: no state change, safe between Pause and Resume."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "03 — Resume Advertisement — Happy Path",
+      "request": {
+        "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"active\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{advertisementId}}/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{advertisementId}}", "status"] },
+        "description": "Copied verbatim. Resumes the advertisement back to active."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "pm.test('Advertisement status is now active', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(true); pm.expect(json.data.status).to.eql('active'); });"
+      ] } } ]
+    },
+    {
+      "name": "03 — Update Status — Invalid Advertisement Id",
+      "request": {
+        "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"paused\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/not-a-valid-objectid/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "not-a-valid-objectid", "status"] },
+        "description": "Unchanged from run 1. Literal malformed id — does not touch the real advertisement."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "03 — Update Status — Nonexistent Advertisement",
+      "request": {
+        "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"paused\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{nonexistentObjectId}}/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{nonexistentObjectId}}", "status"] },
+        "description": "Unchanged from run 1. Well-formed but nonexistent id — does not touch the real advertisement."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "02 — List Advertisements — Happy Path",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Unchanged from run 1. Should now include the real active test advertisement."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "pm.test('Response has success true and data is an array', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+        "pm.test('No returned advertisement has status removed', function () { var json = pm.response.json(); (json.data || []).forEach(function (ad) { pm.expect(ad.status).to.not.eql('removed'); }); });"
+      ] } } ]
+    },
+    {
+      "name": "04 — Remove Advertisement — Happy Path",
+      "request": {
+        "method": "DELETE", "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{advertisementId}}", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{advertisementId}}"] },
+        "description": "Copied verbatim. Soft-removes the isolated test advertisement (status -> 'removed'). The Advertisement document and its uploaded media file are never deleted from MongoDB or disk — this is the intended terminal state, not data loss."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "pm.test('Advertisement status is now removed', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(true); pm.expect(json.data.status).to.eql('removed'); });"
+      ] } } ]
+    },
+    {
+      "name": "04 — Remove Advertisement — Repeat Removal (Idempotent)",
+      "request": {
+        "method": "DELETE", "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{advertisementId}}", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{advertisementId}}"] },
+        "description": "Copied verbatim. Removing an already-removed ad again is safe and idempotent per the controller's own logic."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "pm.test('Advertisement status remains removed', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(true); pm.expect(json.data.status).to.eql('removed'); });"
+      ] } } ]
+    },
+    {
+      "name": "02 — List Advertisements — Excludes Removed",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim. Now genuinely meaningful (run 1 could only pass this trivially since no ad had been removed yet) — confirms the just-removed test advertisement is excluded from the list."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "pm.test('Removed advertisementId is not present in the list', function () { var json = pm.response.json(); var removedId = pm.environment.get('advertisementId'); var ids = (json.data || []).map(function (ad) { return ad._id; }); if (removedId) { pm.expect(ids).to.not.include(removedId); } });"
+      ] } } ]
+    },
+    {
+      "name": "04 — Remove Advertisement — Invalid Id",
+      "request": {
+        "method": "DELETE", "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/not-a-valid-objectid", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "not-a-valid-objectid"] },
+        "description": "Unchanged from run 1."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "04 — Remove Advertisement — Nonexistent Advertisement",
+      "request": {
+        "method": "DELETE", "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{nonexistentObjectId}}", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{nonexistentObjectId}}"] },
+        "description": "Unchanged from run 1."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    }
+  ]
+}

@@ -1,0 +1,2927 @@
+{
+ "info": {
+  "_postman_id": "d03237e8-f393-49b6-8265-41e125eda70a",
+  "name": "Travel Stage 3 - Hotels",
+  "description": "Prepared by Claude for the user to run from the repository root; not executed by Claude against the live backend. READ-ONLY: every travel request is a GET (plus write attempts that must be answered 404 because no write route exists); the only other POST is the existing seller login. All travel data is FICTITIOUS internal catalogue data, not live availability; no booking, payment, PNR, ticketing or cancellation exists. Requires the Travel Stage 3 hotel fixture (12 rows) and the backend restarted with the Stage 3-10 travel modules. EXPIRY: dates before today (Asia/Kolkata) are rejected, so this suite passes only until 2027-12-15 inclusive. Any failed check stops the run. May be rerun.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('TRAVEL ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p._id, p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  H.overview = function (d) { d = d || {}; return JSON.stringify([d.productStatistics, d.customerStatistics, d.revenueStatistics, d.stockAlerts, (d.productViewStatistics || {}).totalViews]); };\n  // A successful catalogue response: exact message, exact data (computed independently when the suite was built).\n  H.ok = function (message, expected, cfg) {\n    cfg = cfg || {};\n    var d = json.data || {};\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success true, message \"' + message + '\"', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql(message); });\n    H.check('data source is labelled \"' + expected.dataSource + '\"', function () { pm.expect(d.dataSource).to.eql(expected.dataSource); });\n    if (cfg.listKey) {\n      H.check('exactly the expected items, in the expected order (' + expected[cfg.listKey].length + ')', function () {\n        pm.expect((d[cfg.listKey] || []).map(function (x) { return x._id || x.key; })).to.eql(expected[cfg.listKey].map(function (x) { return x._id || x.key; }));\n      });\n    }\n    if (cfg.hidden) {\n      H.check('internal catalogue fields are never exposed (' + cfg.hidden.join(', ') + ')', function () {\n        var items = cfg.listKey ? (d[cfg.listKey] || []) : [d[cfg.itemKey] || {}];\n        items.forEach(function (x) { cfg.hidden.forEach(function (k) { pm.expect(x, k).to.not.have.property(k); }); });\n      });\n    }\n    H.check('data is exactly the expected response (every field and value)', function () { pm.expect(d).to.eql(expected); });\n  };\n  H.bad = function (pattern) {\n    H.check('Status code is 400', function () { pm.response.to.have.status(400); });\n    H.check('success is false and no data is returned', function () { pm.expect(json.success).to.eql(false); pm.expect(json).to.not.have.property('data'); });\n    H.check('message explains the rejection', function () { pm.expect(json.message).to.be.a('string'); pm.expect(json.message).to.match(pattern); });\n  };\n  H.notFound = function (message) {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('success false, message \"' + message + '\", no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(message); pm.expect(json).to.not.have.property('data'); });\n  };\n  H.noRoute = function () {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('answered by the application 404 handler (no such route exists)', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.match(/^Route .* not found$/); pm.expect(json).to.not.have.property('data'); });\n  };\n  return H;\n})",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Baselines",
+   "item": [
+    {
+     "name": "A01 Seller login (used only for the existing-module baselines)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"baseProducts\", \"baseOverview\", \"taxonomySnapshot\", \"firstSnapshot\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Baseline - fingerprint of every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "if (!H.failed()) pm.environment.set('baseProducts', JSON.stringify(list.map(H.fingerprint).sort()));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A03 Baseline - seller dashboard overview",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard statistics present', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "if (!H.failed()) pm.environment.set('baseOverview', H.overview(d));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A04 Baseline - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('Stage 1 taxonomy still has 9 groups and 51 entries', function () { const g = json.data.groups; pm.expect(g.length).to.eql(9); pm.expect(g.reduce(function (n, x) { return n + x.items.length; }, 0)).to.eql(51); });",
+         "if (!H.failed()) pm.environment.set('taxonomySnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Options",
+   "item": [
+    {
+     "name": "O01 Hotel search options - exact static content",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotel search options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"propertyTypes\": [{\"key\": \"luxury\", \"label\": \"Luxury Hotel\"}, {\"key\": \"budget\", \"label\": \"Budget Hotel\"}, {\"key\": \"resort\", \"label\": \"Resort\"}, {\"key\": \"villa\", \"label\": \"Villa\"}, {\"key\": \"apartment\", \"label\": \"Apartment\"}, {\"key\": \"hostel\", \"label\": \"Hostel\"}, {\"key\": \"homestay\", \"label\": \"Homestay\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Price: lowest first\"}, {\"key\": \"priceDesc\", \"label\": \"Price: highest first\"}, {\"key\": \"nameAsc\", \"label\": \"Name: A to Z\"}], \"limits\": {\"rooms\": {\"min\": 1, \"max\": 8, \"default\": 1}, \"guests\": {\"min\": 1, \"default\": 1, \"maxPerRoom\": 6}, \"nights\": {\"min\": 1, \"max\": 30}}, \"defaults\": {\"rooms\": 1, \"guests\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"luxury-hotels\", \"label\": \"Luxury Hotels\", \"filter\": {\"propertyType\": \"luxury\"}}, {\"taxonomyKey\": \"budget-hotels\", \"label\": \"Budget Hotels\", \"filter\": {\"propertyType\": \"budget\"}}, {\"taxonomyKey\": \"resorts\", \"label\": \"Resorts\", \"filter\": {\"propertyType\": \"resort\"}}, {\"taxonomyKey\": \"villas\", \"label\": \"Villas\", \"filter\": {\"propertyType\": \"villa\"}}, {\"taxonomyKey\": \"apartments\", \"label\": \"Apartments\", \"filter\": {\"propertyType\": \"apartment\"}}, {\"taxonomyKey\": \"hostels\", \"label\": \"Hostels\", \"filter\": {\"propertyType\": \"hostel\"}}, {\"taxonomyKey\": \"homestays\", \"label\": \"Homestays\", \"filter\": {\"propertyType\": \"homestay\"}}], \"pricing\": {\"currency\": \"INR\", \"per\": \"roomNight\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "check('every category maps an entry of the Stage 1 taxonomy group \"hotels\", in order', function () { const g = JSON.parse(env('taxonomySnapshot')).data.groups.filter(function (x) { return x.key === \"hotels\"; })[0]; pm.expect((json.data.categories || []).map(function (c) { return [c.taxonomyKey, c.label]; })).to.eql(g.items.map(function (i) { return [i.key, i.label]; })); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/options",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "options"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "O02 Options identical with a token and stray parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotel search options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"propertyTypes\": [{\"key\": \"luxury\", \"label\": \"Luxury Hotel\"}, {\"key\": \"budget\", \"label\": \"Budget Hotel\"}, {\"key\": \"resort\", \"label\": \"Resort\"}, {\"key\": \"villa\", \"label\": \"Villa\"}, {\"key\": \"apartment\", \"label\": \"Apartment\"}, {\"key\": \"hostel\", \"label\": \"Hostel\"}, {\"key\": \"homestay\", \"label\": \"Homestay\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Price: lowest first\"}, {\"key\": \"priceDesc\", \"label\": \"Price: highest first\"}, {\"key\": \"nameAsc\", \"label\": \"Name: A to Z\"}], \"limits\": {\"rooms\": {\"min\": 1, \"max\": 8, \"default\": 1}, \"guests\": {\"min\": 1, \"default\": 1, \"maxPerRoom\": 6}, \"nights\": {\"min\": 1, \"max\": 30}}, \"defaults\": {\"rooms\": 1, \"guests\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"luxury-hotels\", \"label\": \"Luxury Hotels\", \"filter\": {\"propertyType\": \"luxury\"}}, {\"taxonomyKey\": \"budget-hotels\", \"label\": \"Budget Hotels\", \"filter\": {\"propertyType\": \"budget\"}}, {\"taxonomyKey\": \"resorts\", \"label\": \"Resorts\", \"filter\": {\"propertyType\": \"resort\"}}, {\"taxonomyKey\": \"villas\", \"label\": \"Villas\", \"filter\": {\"propertyType\": \"villa\"}}, {\"taxonomyKey\": \"apartments\", \"label\": \"Apartments\", \"filter\": {\"propertyType\": \"apartment\"}}, {\"taxonomyKey\": \"hostels\", \"label\": \"Hostels\", \"filter\": {\"propertyType\": \"hostel\"}}, {\"taxonomyKey\": \"homestays\", \"label\": \"Homestays\", \"filter\": {\"propertyType\": \"homestay\"}}], \"pricing\": {\"currency\": \"INR\", \"per\": \"roomNight\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/options?x=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "options"
+       ],
+       "query": [
+        {
+         "key": "x",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Search - matching",
+   "item": [
+    {
+     "name": "S01 Goa, 3 nights, defaults - fixture precondition",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000004\", \"hotelName\": \"Demo Backpackers Goa\", \"providerName\": \"Demo Hostels\", \"propertyType\": \"hostel\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Dorm Bed\", \"maxGuestsPerRoom\": 1, \"freeCancellation\": true, \"amenities\": [\"Lockers\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 600, \"discountRate\": null, \"effectiveRate\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 1800}, {\"_id\": \"66f0c0000000000000000002\", \"hotelName\": \"Demo Budget Inn Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"budget\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Standard Room\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Wi-Fi\"], \"rate\": {\"nightlyRate\": 1800, \"discountRate\": null, \"effectiveRate\": 1800, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 5400}, {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 19200}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 40500}, {\"_id\": \"66f0c000000000000000000c\", \"hotelName\": \"Demo Ocean Luxury Goa\", \"providerName\": \"Demo Luxury\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Ocean Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Butler\", \"Spa\"], \"rate\": {\"nightlyRate\": 18000, \"discountRate\": null, \"effectiveRate\": 18000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 54000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 5, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "check('the zero-room apartment and the inactive resort are excluded', function () { const ids = json.data.hotels.map(function (h) { return h._id; }); pm.expect(ids).to.not.include(\"66f0c0000000000000000005\"); pm.expect(ids).to.not.include(\"66f0c000000000000000000b\"); });",
+         "check('totalPrice = effective nightly rate x 3 nights x 1 room', function () { json.data.hotels.forEach(function (h) { pm.expect(h.totalPrice).to.eql(h.rate.effectiveRate * 3); }); });",
+         "if (!H.failed()) pm.environment.set('firstSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S02 City given in any case or as a slug",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000004\", \"hotelName\": \"Demo Backpackers Goa\", \"providerName\": \"Demo Hostels\", \"propertyType\": \"hostel\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Dorm Bed\", \"maxGuestsPerRoom\": 1, \"freeCancellation\": true, \"amenities\": [\"Lockers\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 600, \"discountRate\": null, \"effectiveRate\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 1800}, {\"_id\": \"66f0c0000000000000000002\", \"hotelName\": \"Demo Budget Inn Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"budget\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Standard Room\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Wi-Fi\"], \"rate\": {\"nightlyRate\": 1800, \"discountRate\": null, \"effectiveRate\": 1800, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 5400}, {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 19200}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 40500}, {\"_id\": \"66f0c000000000000000000c\", \"hotelName\": \"Demo Ocean Luxury Goa\", \"providerName\": \"Demo Luxury\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Ocean Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Butler\", \"Spa\"], \"rate\": {\"nightlyRate\": 18000, \"discountRate\": null, \"effectiveRate\": 18000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 54000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 5, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=GOA&checkIn=2027-12-15&checkOut=2027-12-18",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "GOA"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S03 3 guests in 1 room - only rooms for 3 or more",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 3, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 19200}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 40500}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&guests=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "guests",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S04 2 rooms for 4 guests - catalogue rooms and per-room capacity",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 2, \"guests\": 4, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000002\", \"hotelName\": \"Demo Budget Inn Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"budget\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Standard Room\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Wi-Fi\"], \"rate\": {\"nightlyRate\": 1800, \"discountRate\": null, \"effectiveRate\": 1800, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 2, \"totalPrice\": 10800}, {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 2, \"totalPrice\": 38400}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 2, \"totalPrice\": 81000}, {\"_id\": \"66f0c000000000000000000c\", \"hotelName\": \"Demo Ocean Luxury Goa\", \"providerName\": \"Demo Luxury\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Ocean Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Butler\", \"Spa\"], \"rate\": {\"nightlyRate\": 18000, \"discountRate\": null, \"effectiveRate\": 18000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 2, \"totalPrice\": 108000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 4, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&rooms=2&guests=4",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "rooms",
+         "value": "2"
+        },
+        {
+         "key": "guests",
+         "value": "4"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S05 propertyType=hostel",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": \"hostel\", \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000004\", \"hotelName\": \"Demo Backpackers Goa\", \"providerName\": \"Demo Hostels\", \"propertyType\": \"hostel\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Dorm Bed\", \"maxGuestsPerRoom\": 1, \"freeCancellation\": true, \"amenities\": [\"Lockers\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 600, \"discountRate\": null, \"effectiveRate\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 1800}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&propertyType=hostel",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "propertyType",
+         "value": "hostel"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S06 freeCancellation=true (display label only)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": true, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000004\", \"hotelName\": \"Demo Backpackers Goa\", \"providerName\": \"Demo Hostels\", \"propertyType\": \"hostel\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Dorm Bed\", \"maxGuestsPerRoom\": 1, \"freeCancellation\": true, \"amenities\": [\"Lockers\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 600, \"discountRate\": null, \"effectiveRate\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 1800}, {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 19200}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 40500}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&freeCancellation=true",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "freeCancellation",
+         "value": "true"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S07 freeCancellation=false applies no filter",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": false, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000004\", \"hotelName\": \"Demo Backpackers Goa\", \"providerName\": \"Demo Hostels\", \"propertyType\": \"hostel\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Dorm Bed\", \"maxGuestsPerRoom\": 1, \"freeCancellation\": true, \"amenities\": [\"Lockers\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 600, \"discountRate\": null, \"effectiveRate\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 1800}, {\"_id\": \"66f0c0000000000000000002\", \"hotelName\": \"Demo Budget Inn Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"budget\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Standard Room\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Wi-Fi\"], \"rate\": {\"nightlyRate\": 1800, \"discountRate\": null, \"effectiveRate\": 1800, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 5400}, {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 19200}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 40500}, {\"_id\": \"66f0c000000000000000000c\", \"hotelName\": \"Demo Ocean Luxury Goa\", \"providerName\": \"Demo Luxury\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Ocean Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Butler\", \"Spa\"], \"rate\": {\"nightlyRate\": 18000, \"discountRate\": null, \"effectiveRate\": 18000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 54000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 5, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&freeCancellation=false",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "freeCancellation",
+         "value": "false"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S08 Jaipur, 1 night",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"jaipur\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-16\", \"nights\": 1, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000008\", \"hotelName\": \"Demo City Budget Jaipur\", \"providerName\": \"Demo Stays\", \"propertyType\": \"budget\", \"city\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"roomType\": \"Standard Room\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Wi-Fi\"], \"rate\": {\"nightlyRate\": 1500, \"discountRate\": 1350, \"effectiveRate\": 1350, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 1, \"rooms\": 1, \"totalPrice\": 1350}, {\"_id\": \"66f0c0000000000000000007\", \"hotelName\": \"Demo Haveli Homestay Jaipur\", \"providerName\": \"Demo Homestays\", \"propertyType\": \"homestay\", \"city\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"roomType\": \"Family Room\", \"maxGuestsPerRoom\": 4, \"freeCancellation\": true, \"amenities\": [\"Home-cooked Meals\"], \"rate\": {\"nightlyRate\": 2500, \"discountRate\": null, \"effectiveRate\": 2500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 1, \"rooms\": 1, \"totalPrice\": 2500}, {\"_id\": \"66f0c0000000000000000006\", \"hotelName\": \"Demo Royal Palace Jaipur\", \"providerName\": \"Demo Heritage\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"roomType\": \"Heritage Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": true, \"amenities\": [\"Spa\", \"Breakfast\"], \"rate\": {\"nightlyRate\": 12000, \"discountRate\": 10800, \"effectiveRate\": 10800, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 1, \"rooms\": 1, \"totalPrice\": 10800}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=jaipur&checkIn=2027-12-15&checkOut=2027-12-16",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "jaipur"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-16"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S09 Manali, 2 rooms for 8 guests",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"manali\", \"checkIn\": \"2027-12-20\", \"checkOut\": \"2027-12-22\", \"nights\": 2, \"rooms\": 2, \"guests\": 8, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000009\", \"hotelName\": \"Demo Pine Retreat Manali\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"roomType\": \"Mountain Cottage\", \"maxGuestsPerRoom\": 4, \"freeCancellation\": true, \"amenities\": [\"Fireplace\"], \"rate\": {\"nightlyRate\": 7000, \"discountRate\": null, \"effectiveRate\": 7000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 2, \"rooms\": 2, \"totalPrice\": 28000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Manali&checkIn=2027-12-20&checkOut=2027-12-22&rooms=2&guests=8",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Manali"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-20"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-22"
+        },
+        {
+         "key": "rooms",
+         "value": "2"
+        },
+        {
+         "key": "guests",
+         "value": "8"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S10 A city with no hotels is an empty 200",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"shimla\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 0, \"totalPages\": 0}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Shimla&checkIn=2027-12-15&checkOut=2027-12-18",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Shimla"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S11 30-night stay (maximum)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2028-01-14\", \"nights\": 30, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000004\", \"hotelName\": \"Demo Backpackers Goa\", \"providerName\": \"Demo Hostels\", \"propertyType\": \"hostel\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Dorm Bed\", \"maxGuestsPerRoom\": 1, \"freeCancellation\": true, \"amenities\": [\"Lockers\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 600, \"discountRate\": null, \"effectiveRate\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 30, \"rooms\": 1, \"totalPrice\": 18000}, {\"_id\": \"66f0c0000000000000000002\", \"hotelName\": \"Demo Budget Inn Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"budget\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Standard Room\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Wi-Fi\"], \"rate\": {\"nightlyRate\": 1800, \"discountRate\": null, \"effectiveRate\": 1800, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 30, \"rooms\": 1, \"totalPrice\": 54000}, {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 30, \"rooms\": 1, \"totalPrice\": 192000}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 30, \"rooms\": 1, \"totalPrice\": 405000}, {\"_id\": \"66f0c000000000000000000c\", \"hotelName\": \"Demo Ocean Luxury Goa\", \"providerName\": \"Demo Luxury\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Ocean Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Butler\", \"Spa\"], \"rate\": {\"nightlyRate\": 18000, \"discountRate\": null, \"effectiveRate\": 18000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 30, \"rooms\": 1, \"totalPrice\": 540000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 5, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2028-01-14",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2028-01-14"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Search - order and paging",
+   "item": [
+    {
+     "name": "P01 sort=priceDesc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceDesc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c000000000000000000c\", \"hotelName\": \"Demo Ocean Luxury Goa\", \"providerName\": \"Demo Luxury\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Ocean Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Butler\", \"Spa\"], \"rate\": {\"nightlyRate\": 18000, \"discountRate\": null, \"effectiveRate\": 18000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 54000}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 40500}, {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 19200}, {\"_id\": \"66f0c0000000000000000002\", \"hotelName\": \"Demo Budget Inn Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"budget\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Standard Room\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Wi-Fi\"], \"rate\": {\"nightlyRate\": 1800, \"discountRate\": null, \"effectiveRate\": 1800, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 5400}, {\"_id\": \"66f0c0000000000000000004\", \"hotelName\": \"Demo Backpackers Goa\", \"providerName\": \"Demo Hostels\", \"propertyType\": \"hostel\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Dorm Bed\", \"maxGuestsPerRoom\": 1, \"freeCancellation\": true, \"amenities\": [\"Lockers\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 600, \"discountRate\": null, \"effectiveRate\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 1800}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 5, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&sort=priceDesc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "sort",
+         "value": "priceDesc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P02 sort=nameAsc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"nameAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000004\", \"hotelName\": \"Demo Backpackers Goa\", \"providerName\": \"Demo Hostels\", \"propertyType\": \"hostel\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Dorm Bed\", \"maxGuestsPerRoom\": 1, \"freeCancellation\": true, \"amenities\": [\"Lockers\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 600, \"discountRate\": null, \"effectiveRate\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 1800}, {\"_id\": \"66f0c0000000000000000002\", \"hotelName\": \"Demo Budget Inn Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"budget\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Standard Room\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Wi-Fi\"], \"rate\": {\"nightlyRate\": 1800, \"discountRate\": null, \"effectiveRate\": 1800, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 5400}, {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 19200}, {\"_id\": \"66f0c000000000000000000c\", \"hotelName\": \"Demo Ocean Luxury Goa\", \"providerName\": \"Demo Luxury\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Ocean Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": false, \"amenities\": [\"Butler\", \"Spa\"], \"rate\": {\"nightlyRate\": 18000, \"discountRate\": null, \"effectiveRate\": 18000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 54000}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 40500}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 5, \"totalPages\": 1}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&sort=nameAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "sort",
+         "value": "nameAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P03 Paging - page 2 of 2-per-page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [{\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 19200}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 3, \"rooms\": 1, \"totalPrice\": 40500}], \"pagination\": {\"page\": 2, \"limit\": 2, \"total\": 5, \"totalPages\": 3}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&limit=2&page=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "limit",
+         "value": "2"
+        },
+        {
+         "key": "page",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P04 Paging - page past the end",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotels fetched successfully\", {\"search\": {\"city\": \"goa\", \"checkIn\": \"2027-12-15\", \"checkOut\": \"2027-12-18\", \"nights\": 3, \"rooms\": 1, \"guests\": 1, \"propertyType\": null, \"freeCancellation\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"hotels\": [], \"pagination\": {\"page\": 9, \"limit\": 2, \"total\": 5, \"totalPages\": 3}}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&limit=2&page=9",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "limit",
+         "value": "2"
+        },
+        {
+         "key": "page",
+         "value": "9"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Trending stays",
+   "item": [
+    {
+     "name": "T01 Trending stays - all cities",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Trending stays fetched successfully\", {\"dataSource\": \"internal-catalog\", \"filters\": {\"city\": null}, \"hotels\": [{\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}}, {\"_id\": \"66f0c0000000000000000009\", \"hotelName\": \"Demo Pine Retreat Manali\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"roomType\": \"Mountain Cottage\", \"maxGuestsPerRoom\": 4, \"freeCancellation\": true, \"amenities\": [\"Fireplace\"], \"rate\": {\"nightlyRate\": 7000, \"discountRate\": null, \"effectiveRate\": 7000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}}, {\"_id\": \"66f0c0000000000000000006\", \"hotelName\": \"Demo Royal Palace Jaipur\", \"providerName\": \"Demo Heritage\", \"propertyType\": \"luxury\", \"city\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"roomType\": \"Heritage Suite\", \"maxGuestsPerRoom\": 2, \"freeCancellation\": true, \"amenities\": [\"Spa\", \"Breakfast\"], \"rate\": {\"nightlyRate\": 12000, \"discountRate\": 10800, \"effectiveRate\": 10800, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}}]}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/trending",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "trending"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "T02 Trending stays - Goa",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Trending stays fetched successfully\", {\"dataSource\": \"internal-catalog\", \"filters\": {\"city\": \"goa\"}, \"hotels\": [{\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}}, {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}}]}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/trending?city=goa",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "trending"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "goa"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "T03 Trending stays - limit 2",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Trending stays fetched successfully\", {\"dataSource\": \"internal-catalog\", \"filters\": {\"city\": null}, \"hotels\": [{\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}}, {\"_id\": \"66f0c0000000000000000009\", \"hotelName\": \"Demo Pine Retreat Manali\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"roomType\": \"Mountain Cottage\", \"maxGuestsPerRoom\": 4, \"freeCancellation\": true, \"amenities\": [\"Fireplace\"], \"rate\": {\"nightlyRate\": 7000, \"discountRate\": null, \"effectiveRate\": 7000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}}]}, {\"listKey\": \"hotels\", \"itemKey\": null, \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/trending?limit=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "trending"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Hotel detail",
+   "item": [
+    {
+     "name": "D01 Detail - default 1 night, 1 room",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotel fetched successfully\", {\"dataSource\": \"internal-catalog\", \"hotel\": {\"_id\": \"66f0c0000000000000000001\", \"hotelName\": \"Demo Grand Resort Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"resort\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Deluxe Sea View Room\", \"maxGuestsPerRoom\": 3, \"freeCancellation\": true, \"amenities\": [\"Pool\", \"Breakfast\", \"Wi-Fi\"], \"rate\": {\"nightlyRate\": 8000, \"discountRate\": 6400, \"effectiveRate\": 6400, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 1, \"rooms\": 1, \"totalPrice\": 6400}}, {\"listKey\": null, \"itemKey\": \"hotel\", \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c0000000000000000001"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Detail - 4 nights, 2 rooms",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotel fetched successfully\", {\"dataSource\": \"internal-catalog\", \"hotel\": {\"_id\": \"66f0c0000000000000000003\", \"hotelName\": \"Demo Palm Villa Goa\", \"providerName\": \"Demo Villas\", \"propertyType\": \"villa\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Private Villa\", \"maxGuestsPerRoom\": 6, \"freeCancellation\": true, \"amenities\": [\"Private Pool\", \"Kitchen\"], \"rate\": {\"nightlyRate\": 15000, \"discountRate\": 13500, \"effectiveRate\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 4, \"rooms\": 2, \"totalPrice\": 108000}}, {\"listKey\": null, \"itemKey\": \"hotel\", \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c0000000000000000003?nights=4&rooms=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c0000000000000000003"
+       ],
+       "query": [
+        {
+         "key": "nights",
+         "value": "4"
+        },
+        {
+         "key": "rooms",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Detail of the zero-room apartment is the catalogue entry",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Hotel fetched successfully\", {\"dataSource\": \"internal-catalog\", \"hotel\": {\"_id\": \"66f0c0000000000000000005\", \"hotelName\": \"Demo Sands Apartment Goa\", \"providerName\": \"Demo Stays\", \"propertyType\": \"apartment\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"roomType\": \"Two-Bedroom Apartment\", \"maxGuestsPerRoom\": 4, \"freeCancellation\": false, \"amenities\": [\"Kitchen\"], \"rate\": {\"nightlyRate\": 4500, \"discountRate\": null, \"effectiveRate\": 4500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"roomNight\"}, \"nights\": 1, \"rooms\": 1, \"totalPrice\": 4500}}, {\"listKey\": null, \"itemKey\": \"hotel\", \"hidden\": [\"roomsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveRate\", \"nightlyRate\", \"discountRate\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c0000000000000000005",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c0000000000000000005"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D04 Inactive hotel is not found",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Hotel not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c000000000000000000b",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c000000000000000000b"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D05 Well-formed unknown id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Hotel not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c00000000000000000ff",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c00000000000000000ff"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D06 Malformed id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Invalid hotel id$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "not-an-id"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D07 nights=31",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^nights must be a whole number between 1 and 30$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c0000000000000000001?nights=31",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c0000000000000000001"
+       ],
+       "query": [
+        {
+         "key": "nights",
+         "value": "31"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D08 Unsupported detail parameter",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): guests\\. Supported parameters are: nights, rooms$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c0000000000000000001?guests=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c0000000000000000001"
+       ],
+       "query": [
+        {
+         "key": "guests",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Invalid requests and absent write routes",
+   "item": [
+    {
+     "name": "X01 No parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Missing required parameter\\(s\\): city, checkIn, checkOut$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X02 City with digits",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^city must be a place name of letters, spaces or hyphens \\(at most 60 characters\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa1&checkIn=2027-12-15&checkOut=2027-12-18",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa1"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X03 checkIn in the past",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^checkIn must not be in the past \\(today is \\d{4}-\\d{2}-\\d{2} in Asia\\/Kolkata\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2020-01-01&checkOut=2020-01-03",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2020-01-01"
+        },
+        {
+         "key": "checkOut",
+         "value": "2020-01-03"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X04 Impossible checkIn",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^checkIn must be a real date in YYYY-MM-DD format$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-02-30&checkOut=2027-03-02",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-02-30"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-03-02"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X05 checkOut equal to checkIn",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^checkOut must be after checkIn$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X06 31-night stay",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^A stay can be at most 30 nights$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2028-01-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2028-01-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X07 rooms=9",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^rooms must be a whole number between 1 and 8$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&rooms=9&guests=9",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "rooms",
+         "value": "9"
+        },
+        {
+         "key": "guests",
+         "value": "9"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X08 guests fewer than rooms",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^guests must be at least the number of rooms$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&rooms=3&guests=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "rooms",
+         "value": "3"
+        },
+        {
+         "key": "guests",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X09 more than 6 guests per room",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^At most 6 guests per room \\(6 for 1 room\\(s\\)\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&rooms=1&guests=7",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "rooms",
+         "value": "1"
+        },
+        {
+         "key": "guests",
+         "value": "7"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X10 propertyType castle",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^propertyType must be one of: luxury, budget, resort, villa, apartment, hostel, homestay$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&propertyType=castle",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "propertyType",
+         "value": "castle"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X11 freeCancellation=yes",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^freeCancellation must be either \"true\" or \"false\"$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&freeCancellation=yes",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "freeCancellation",
+         "value": "yes"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X12 sort=ratingDesc (no reviews exist)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^sort must be one of: priceAsc, priceDesc, nameAsc$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&sort=ratingDesc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "sort",
+         "value": "ratingDesc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X13 limit 51",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 50$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&limit=51",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "limit",
+         "value": "51"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X14 Unsupported parameter (no booking or availability check)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): roomId\\./);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&roomId=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "roomId",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X15 Same parameter twice",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^city must be provided only once as a single value$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18&city=Jaipur",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        },
+        {
+         "key": "city",
+         "value": "Jaipur"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X16 Trending - limit 21",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 20$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/trending?limit=21",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "trending"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "21"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X17 Trending - unsupported parameter",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): sort\\./);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/trending?sort=priceAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "trending"
+       ],
+       "query": [
+        {
+         "key": "sort",
+         "value": "priceAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X18 No write route - POST /api/travel/hotels/search",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"city\": \"Goa\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X19 No write route - PUT /api/travel/hotels/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c0000000000000000001"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"nightlyRate\": 1\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X20 No write route - DELETE /api/travel/hotels/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/66f0c0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "66f0c0000000000000000001"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X21 No such path - GET /api/travel/hotels",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "7 Untouched proof",
+   "item": [
+    {
+     "name": "Z01 Untouched - every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('every seller product unchanged since the start', function () { pm.expect(JSON.stringify((json.data || []).map(H.fingerprint).sort())).to.eql(env('baseProducts')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z02 Untouched - seller dashboard overview (orders, revenue, payments, stock, views)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('dashboard figures identical to the start', function () { pm.expect(H.overview(json.data)).to.eql(env('baseOverview')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z03 Untouched - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('byte-identical to the start', function () { pm.expect(JSON.stringify(json)).to.eql(env('taxonomySnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z04 S01 Goa search unchanged after every request above",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('response identical to the first request of this suite (nothing was created, changed or removed)', function () { pm.expect(JSON.stringify(json)).to.eql(env('firstSnapshot')); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('TRAVEL STAGE 3 COMPLETE. Read-only; may be rerun until 2027-12-15 (Asia/Kolkata).');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/hotels/search?city=Goa&checkIn=2027-12-15&checkOut=2027-12-18",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "hotels",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "checkIn",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "checkOut",
+         "value": "2027-12-18"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

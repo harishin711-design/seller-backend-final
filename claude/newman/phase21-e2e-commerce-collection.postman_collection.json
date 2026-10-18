@@ -1,0 +1,1735 @@
+{
+  "info": {
+    "_postman_id": "c54c305b-eee8-474b-8b7c-311b00b52b59",
+    "name": "Phase 21 - E2E commerce (Electronics product -> cart -> checkout -> order -> stock -> seller report)",
+    "description": "Prepared by Claude for the user to run ONCE; not executed by Claude. MUTATES DATA: creates one product, one order, one pending payment. Any failed check stops the run. No cleanup. Do not rerun after a successful run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 Authentication & discovery (no catalog or order changes)",
+      "item": [
+        {
+          "name": "01 Seller login",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "[\"token\", \"userToken\", \"customerOtp\", \"customerId\", \"customerName\", \"addressId\", \"addressSnapshot\", \"electronicsId\", \"mobileSubId\", \"mobilePhoneLeafId\", \"sellerId\", \"baselineSalesTotal\", \"baselineTotalOrders\", \"gateCategoryId\", \"gateSubcategoryId\", \"gateLeafId\", \"e2eProductId\", \"gateCartProductId\", \"gateCheckoutAddressId\", \"e2eOrderId\", \"e2eOrderItemCount\"].forEach(function (k) { pm.environment.set(k, ''); });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+                  "if (!__failed) pm.environment.set('token', json.token);",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/login",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "02 Customer login - request OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "check('OTP returned by the development API', function () { pm.expect(json.success).to.eql(true); pm.expect(json.otp).to.be.a('string').and.not.empty; });",
+                  "if (!__failed) pm.environment.set('customerOtp', json.otp);",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/user/login/request-otp",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "login",
+                "request-otp"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{customerIdentifier}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "03 Customer login - verify OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "check('customer token received', function () { pm.expect(json.success).to.eql(true); pm.expect(json.token).to.be.a('string').and.not.empty; pm.expect(json.data.id).to.be.a('string'); });",
+                  "pm.environment.set('customerOtp', '');",
+                  "if (!__failed) { pm.environment.set('userToken', json.token); pm.environment.set('customerId', json.data.id); pm.environment.set('customerName', json.data.name); }",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/user/login/verify-otp",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "login",
+                "verify-otp"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{customerIdentifier}}\",\n  \"otp\": \"{{customerOtp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "04 Discover the customer's delivery address",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = json.data || [];",
+                  "check('customer has at least one saved address', function () { pm.expect(list.length).to.be.at.least(1); });",
+                  "const a = list[0];",
+                  "check('first address (default first) has the fields checkout snapshots', function () { ['fullName','phone','flatNumber','addressLine','city','pincode','district','state','addressType'].forEach(function (f) { pm.expect(a[f], f).to.be.a('string').and.not.empty; }); });",
+                  "if (!__failed) { pm.environment.set('addressId', a._id); pm.environment.set('addressSnapshot', JSON.stringify({ fullName: a.fullName, phone: a.phone, city: a.city, pincode: a.pincode, state: a.state, addressType: a.addressType })); }",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/user/addresses",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "addresses"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "05 Discover Electronics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const h = (json.data || []).filter(function (d) { return d.name === 'Electronics'; });",
+                  "check('exactly one Electronics category', function () { pm.expect(h.length).to.eql(1); });",
+                  "if (!__failed) pm.environment.set('electronicsId', h[0]._id);",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/categories",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "06 Discover Mobile & Accessories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const h = (json.data || []).filter(function (d) { return d.name === 'Mobile & Accessories'; });",
+                  "check('exactly one Mobile & Accessories under Electronics', function () { pm.expect(h.length).to.eql(1); });",
+                  "if (!__failed) pm.environment.set('mobileSubId', h[0]._id);",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subcategories?categoryId={{electronicsId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subcategories"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "07 Discover Mobile Phone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const h = (json.data || []).filter(function (d) { return d.name === 'Mobile Phone'; });",
+                  "check('exactly one Mobile Phone under Mobile & Accessories', function () { pm.expect(h.length).to.eql(1); });",
+                  "if (!__failed) pm.environment.set('mobilePhoneLeafId', h[0]._id);",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{mobileSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Preconditions, rerun guard, baselines",
+      "item": [
+        {
+          "name": "08 PRECONDITION - customer cart must be empty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "check('PRECONDITION: cart has no active items (checkout would order every active item). Nothing is removed; the run stops here if this fails.', function () { pm.expect(json.data.items).to.be.an('array'); pm.expect(json.data.items.length).to.eql(0); pm.expect(json.data.summary.activeItemCount).to.eql(0); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/user/cart",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "cart"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Read-only. Saved-for-later items are not ordered by checkout and are left untouched."
+          }
+        },
+        {
+          "name": "09 RERUN GUARD - no E2E product exists yet",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const mine = json.data || [];",
+                  "check('RERUN GUARD: no product named \"Phase 21 E2E iPhone 15 Plus\" exists (a previous E2E run would have created it). Nothing is deleted; the run stops here if this fails.', function () { pm.expect(mine.filter(function (p) { return p.name === \"Phase 21 E2E iPhone 15 Plus\"; }).length).to.eql(0); });",
+                  "check('seller has products (same seller as Stages 1-6)', function () { pm.expect(mine.length).to.be.at.least(1); });",
+                  "if (!__failed) pm.environment.set('sellerId', mine[0].sellerId);",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/my",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "my"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "10 Baseline - seller sales report total",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "check('pagination total is a number', function () { pm.expect(json.data.pagination.total).to.be.a('number'); });",
+                  "if (!__failed) pm.environment.set('baselineSalesTotal', String(json.data.pagination.total));",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/sales-report?limit=1",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "sales-report"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "11 Baseline - dashboard order count; opens the create gate",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "check('totalOrders is a number', function () { pm.expect(json.data.customerStatistics.totalOrders).to.be.a('number'); });",
+                  "check('every precondition value is present', function () { ['token','userToken','customerId','addressId','electronicsId','mobileSubId','mobilePhoneLeafId','sellerId','baselineSalesTotal'].forEach(function (k) { pm.expect(env(k), k).to.be.a('string').and.not.empty; }); });",
+                  "if (!__failed) { pm.environment.set('baselineTotalOrders', String(json.data.customerStatistics.totalOrders));",
+                  "  pm.environment.set('gateCategoryId', env('electronicsId')); pm.environment.set('gateSubcategoryId', env('mobileSubId')); pm.environment.set('gateLeafId', env('mobilePhoneLeafId')); }",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/overview",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "overview"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Revenue fields are deliberately not read or asserted."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Create the dedicated E2E product",
+      "item": [
+        {
+          "name": "12 CREATE the dedicated E2E product (seller)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('gateCategoryId')) {",
+                  "  console.log('E2E GATE CLOSED: preconditions did not all pass, so no product may be created - this request is not valid and will be rejected by the API without changing data.');",
+                  "  if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const p = json.data || {};",
+                  "check('name, brand, level', function () { pm.expect(p.name).to.eql(\"Phase 21 E2E iPhone 15 Plus\"); pm.expect(p.brand).to.eql('Apple'); pm.expect(p.categoryLevel).to.eql('subSubCategory'); });",
+                  "check('path = Electronics / Mobile & Accessories / Mobile Phone', function () { pm.expect(p.categoryId).to.eql(env('electronicsId')); pm.expect(p.subcategoryId).to.eql(env('mobileSubId')); pm.expect(p.subSubCategoryId).to.eql(env('mobilePhoneLeafId')); });",
+                  "check('stock 5, actualPrice 80000, discountPrice 70000 (real discount)', function () { pm.expect(p.stock).to.eql(5); pm.expect(p.actualPrice).to.eql(80000); pm.expect(p.discountPrice).to.eql(70000); pm.expect(p.discountPrice).to.be.below(p.actualPrice); });",
+                  "check('active, viewCount 0, owned by the logged-in seller', function () { pm.expect(p.status).to.eql('active'); pm.expect(p.viewCount).to.eql(0); pm.expect(p.sellerId).to.eql(env('sellerId')); });",
+                  "if (p._id) pm.environment.set('e2eProductId', p._id);",
+                  "if (!__failed) pm.environment.set('gateCartProductId', p._id);",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Phase 21 E2E iPhone 15 Plus\",\n  \"categoryId\": \"{{gateCategoryId}}\",\n  \"subcategoryId\": \"{{gateSubcategoryId}}\",\n  \"subsubcategoryId\": \"{{gateLeafId}}\",\n  \"categoryLevel\": \"subSubCategory\",\n  \"size\": \"N/A\",\n  \"quantity\": 5,\n  \"color\": \"Blue\",\n  \"brand\": \"Apple\",\n  \"actualPrice\": 80000,\n  \"discountPrice\": 70000,\n  \"returnStatus\": \"Returnable (Within 7 days)\",\n  \"description\": \"Phase 21 E2E commerce verification product. Created by the E2E Newman suite.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Real discount & effective-price verification (public)",
+      "item": [
+        {
+          "name": "13 Real discount - hasDiscount=true within Mobile Phone returns the product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = json.data || [];",
+                  "check('response shape', function () { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+                  "check('the E2E product is returned exactly once', function () { pm.expect(hits.length).to.eql(1); });",
+                  "check('no duplicate ids; every row active', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); }); });",
+                  "check(\"every row is a real discount (discountPrice < actualPrice)\", function () { rows.forEach(function (p) { pm.expect((typeof p.discountPrice === 'number' && p.discountPrice < p.actualPrice), 'row ' + p.name).to.eql(true); }); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?hasDiscount=true&subSubCategoryId={{mobilePhoneLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "hasDiscount",
+                  "value": "true"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{mobilePhoneLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "14 Real discount - hasDiscount=true (no category) returns the product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = json.data || [];",
+                  "check('response shape', function () { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+                  "check('the E2E product is returned exactly once', function () { pm.expect(hits.length).to.eql(1); });",
+                  "check('no duplicate ids; every row active', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); }); });",
+                  "check(\"every row is a real discount (discountPrice < actualPrice)\", function () { rows.forEach(function (p) { pm.expect((typeof p.discountPrice === 'number' && p.discountPrice < p.actualPrice), 'row ' + p.name).to.eql(true); }); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?hasDiscount=true",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "hasDiscount",
+                  "value": "true"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "15 Effective price - window 69999..70001 (contains discountPrice, excludes actualPrice) returns the product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = json.data || [];",
+                  "check('response shape', function () { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+                  "check('the E2E product is returned exactly once', function () { pm.expect(hits.length).to.eql(1); });",
+                  "check('no duplicate ids; every row active', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); }); });",
+                  "check(\"every row's effective price is inside the window\", function () { rows.forEach(function (p) { pm.expect(((p.discountPrice !== null && p.discountPrice !== undefined ? p.discountPrice : p.actualPrice) >= 69999 && (p.discountPrice !== null && p.discountPrice !== undefined ? p.discountPrice : p.actualPrice) <= 70001), 'row ' + p.name).to.eql(true); }); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?minPrice=69999&maxPrice=70001",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "minPrice",
+                  "value": "69999"
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "70001"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "16 Effective price - window at actualPrice (80000..80000) within Mobile Phone does NOT return the product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = json.data || [];",
+                  "check('response shape', function () { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+                  "check('the E2E product is NOT returned', function () { pm.expect(hits.length).to.eql(0); });",
+                  "check('no duplicate ids; every row active', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); }); });",
+                  "check(\"every row's effective price equals the bound\", function () { rows.forEach(function (p) { pm.expect(((p.discountPrice !== null && p.discountPrice !== undefined ? p.discountPrice : p.actualPrice) === 80000), 'row ' + p.name).to.eql(true); }); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?minPrice=80000&maxPrice=80000&subSubCategoryId={{mobilePhoneLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "minPrice",
+                  "value": "80000"
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "80000"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{mobilePhoneLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "17 sort=discountDesc within Mobile Phone includes the product, ordered by discount percent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = json.data || [];",
+                  "check('response shape', function () { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+                  "check('the E2E product is returned exactly once', function () { pm.expect(hits.length).to.eql(1); });",
+                  "check('no duplicate ids; every row active', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); }); });",
+                  "const pct = function (p) { return (p.discountPrice !== null && p.discountPrice !== undefined && p.discountPrice < p.actualPrice) ? (p.actualPrice - p.discountPrice) / p.actualPrice * 100 : 0; };",
+                  "check('rows are in non-increasing discount-percent order', function () { for (let i = 1; i < rows.length; i++) { pm.expect(pct(rows[i - 1])).to.be.at.least(pct(rows[i])); } });",
+                  "check('the E2E product (12.5%) is ahead of every undiscounted row', function () { const at = rows.findIndex(function (p) { return p._id === env('e2eProductId'); }); rows.forEach(function (p, i) { if (pct(p) === 0) pm.expect(i).to.be.above(at); }); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?sort=discountDesc&subSubCategoryId={{mobilePhoneLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "discountDesc"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{mobilePhoneLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Category discovery & product detail (public)",
+      "item": [
+        {
+          "name": "18 Browse by Electronics category returns the product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = json.data || [];",
+                  "check('response shape', function () { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+                  "check('the E2E product is returned exactly once', function () { pm.expect(hits.length).to.eql(1); });",
+                  "check('no duplicate ids; every row active', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); }); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?categoryId={{electronicsId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "19 Browse by Mobile Phone leaf returns the product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = json.data || [];",
+                  "check('response shape', function () { pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+                  "const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+                  "check('the E2E product is returned exactly once', function () { pm.expect(hits.length).to.eql(1); });",
+                  "check('no duplicate ids; every row active', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); }); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subSubCategoryId={{mobilePhoneLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{mobilePhoneLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "20 Public product detail (increments viewCount to 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const p = json.data || {};",
+                  "check('detail matches the E2E product', function () { pm.expect(p._id).to.eql(env('e2eProductId')); pm.expect(p.name).to.eql(\"Phase 21 E2E iPhone 15 Plus\"); pm.expect(p.brand).to.eql('Apple'); pm.expect(p.actualPrice).to.eql(80000); pm.expect(p.discountPrice).to.eql(70000); pm.expect(p.stock).to.eql(5); });",
+                  "check('viewCount is 1 after this first view', function () { pm.expect(p.viewCount).to.eql(1); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/view/{{e2eProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "view",
+                "{{e2eProductId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Sent without a token, so no Recently Viewed entry is recorded."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 Cart",
+      "item": [
+        {
+          "name": "21 Add quantity 1 to the customer cart",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('gateCartProductId')) {",
+                  "  console.log('E2E GATE CLOSED: the E2E product was not created and verified - this request is not valid and will be rejected by the API without changing data.');",
+                  "  if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const its = (json.data && json.data.items) || [];",
+                  "check('cart now holds exactly one active item: the E2E product, quantity 1', function () { pm.expect(its.length).to.eql(1); const it = its[0]; pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.quantity).to.eql(1); });",
+                  "check('unit price is the discount price 70000', function () { pm.expect(its[0].unitPrice).to.eql(70000); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/user/cart/items",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "cart",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{gateCartProductId}}\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "22 GATE - cart contains only the E2E product; opens the checkout gate",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const its = (json.data && json.data.items) || []; const s = (json.data && json.data.summary) || {};",
+                  "check('GATE: exactly one active cart item and it is the E2E product', function () { pm.expect(its.length).to.eql(1); pm.expect(its[0].productId).to.eql(env('e2eProductId')); });",
+                  "check('quantity 1, unitPrice 70000, lineTotal 70000, available, stock 5', function () { const it = its[0]; pm.expect(it.quantity).to.eql(1); pm.expect(it.unitPrice).to.eql(70000); pm.expect(it.lineTotal).to.eql(70000); pm.expect(it.available).to.eql(true); pm.expect(it.stock).to.eql(5); });",
+                  "check('totals use the effective price: subtotal 80000, discount 10000, totalAmount 70000, 1 active item', function () { pm.expect(s.subtotal).to.eql(80000); pm.expect(s.discount).to.eql(10000); pm.expect(s.totalAmount).to.eql(70000); pm.expect(s.activeItemCount).to.eql(1); });",
+                  "if (!__failed) pm.environment.set('gateCheckoutAddressId', env('addressId'));",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/user/cart",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "cart"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 Checkout",
+      "item": [
+        {
+          "name": "23 CHECKOUT (COD) with the discovered address",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('gateCheckoutAddressId')) {",
+                  "  console.log('E2E GATE CLOSED: the cart was not proven to contain only the E2E product - this request is not valid and will be rejected by the API without changing data.');",
+                  "  if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const orders = (json.data && json.data.orders) || []; const o = orders[0] || {};",
+                  "check('message and exactly one order', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Order placed successfully'); pm.expect(orders.length).to.eql(1); });",
+                  "if (o.orderId) pm.environment.set('e2eOrderId', o.orderId);",
+                  "check('order is pending; payment is COD and pending (current behaviour - payment completion is NOT asserted)', function () { pm.expect(o.orderStatus).to.eql('pending'); pm.expect(o.paymentMethod).to.eql('cod'); pm.expect(o.paymentStatus).to.eql('pending'); });",
+                  "check('order belongs to the product\\'s seller', function () { pm.expect(o.sellerId).to.eql(env('sellerId')); });",
+                  "check('exactly one item: the E2E product, quantity 1, snapshotted price 70000', function () { pm.expect(o.items.length).to.eql(1); const it = o.items[0]; pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.productName).to.eql(\"Phase 21 E2E iPhone 15 Plus\"); pm.expect(it.quantity).to.eql(1); pm.expect(it.price).to.eql(70000); });",
+                  "check('totalAmount 70000, platformFee 0', function () { pm.expect(o.totalAmount).to.eql(70000); pm.expect(o.platformFee).to.eql(0); });",
+                  "check('delivery address is a snapshot of the discovered address', function () { const a = JSON.parse(env('addressSnapshot')); Object.keys(a).forEach(function (k) { pm.expect(o.deliveryAddress[k], k).to.eql(a[k]); }); pm.expect(o.deliveryAddress).to.not.have.property('isDefault'); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/user/checkout",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "checkout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"addressId\": \"{{gateCheckoutAddressId}}\",\n  \"paymentMethod\": \"cod\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "24 Cart is emptied after checkout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "check('no active cart items remain', function () { pm.expect(json.data.items.length).to.eql(0); pm.expect(json.data.summary.totalAmount).to.eql(0); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/user/cart",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "cart"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 Stock, order, seller report",
+      "item": [
+        {
+          "name": "25 Stock decremented 5 -> 4 (seller read)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const p = json.data || {};",
+                  "check('stock is 4 (was 5, 1 purchased)', function () { pm.expect(p.stock).to.eql(4); });",
+                  "check('still active, viewCount still 1, prices unchanged', function () { pm.expect(p.status).to.eql('active'); pm.expect(p.viewCount).to.eql(1); pm.expect(p.actualPrice).to.eql(80000); pm.expect(p.discountPrice).to.eql(70000); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{e2eProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{e2eProductId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "26 Customer reads the order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const o = json.data || {};",
+                  "check('order id, customer and seller', function () { pm.expect(o._id).to.eql(env('e2eOrderId')); pm.expect(o.customerId).to.eql(env('customerId')); pm.expect(o.sellerId).to.eql(env('sellerId')); });",
+                  "check('item: E2E product, quantity 1, snapshotted price 70000; totalAmount 70000', function () { pm.expect(o.items.length).to.eql(1); const it = o.items[0]; pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.productName).to.eql(\"Phase 21 E2E iPhone 15 Plus\"); pm.expect(it.quantity).to.eql(1); pm.expect(it.price).to.eql(70000); pm.expect(o.totalAmount).to.eql(70000); });",
+                  "check('orderStatus pending, paymentMethod cod, paymentStatus pending', function () { pm.expect(o.orderStatus).to.eql('pending'); pm.expect(o.paymentMethod).to.eql('cod'); pm.expect(o.paymentStatus).to.eql('pending'); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/user/orders/{{e2eOrderId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "user",
+                "orders",
+                "{{e2eOrderId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "27 Seller sales report (no filter) shows the new order first",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = (json.data && json.data.rows) || []; const row = rows.filter(function (r) { return r.orderId === env('e2eOrderId'); })[0];",
+                  "check('the order row is present and is the newest row', function () { pm.expect(row).to.exist; pm.expect(rows[0].orderId).to.eql(env('e2eOrderId')); });",
+                  "check('productDetails: E2E product, quantity 1, price 70000', function () { pm.expect(row.productDetails.length).to.eql(1); const d = row.productDetails[0]; pm.expect(d.productId).to.eql(env('e2eProductId')); pm.expect(d.productName).to.eql(\"Phase 21 E2E iPhone 15 Plus\"); pm.expect(d.quantity).to.eql(1); pm.expect(d.price).to.eql(70000); });",
+                  "check('totalAmount 70000; paymentMode COD; paymentStatus pending; orderStatus pending', function () { pm.expect(row.totalAmount).to.eql(70000); pm.expect(row.paymentMode).to.eql('COD'); pm.expect(row.paymentStatus).to.eql('pending'); pm.expect(row.orderStatus).to.eql('pending'); });",
+                  "check('customerName is the logged-in customer', function () { pm.expect(row.customerName).to.eql(env('customerName')); });",
+                  "check('report total increased by exactly 1', function () { pm.expect(json.data.pagination.total).to.eql(Number(env('baselineSalesTotal')) + 1); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/sales-report",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "sales-report"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "28 Seller sales report filter=pending & paymentMode=cod contains the order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = (json.data && json.data.rows) || [];",
+                  "check('the order row is present', function () { pm.expect(rows.some(function (r) { return r.orderId === env('e2eOrderId'); })).to.eql(true); });",
+                  "check('every row is pending and COD', function () { rows.forEach(function (r) { pm.expect(r.orderStatus).to.eql('pending'); pm.expect(r.paymentMode).to.eql('COD'); }); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/sales-report?filter=pending&paymentMode=cod",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "sales-report"
+              ],
+              "query": [
+                {
+                  "key": "filter",
+                  "value": "pending"
+                },
+                {
+                  "key": "paymentMode",
+                  "value": "cod"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "29 Seller reads the order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const o = json.data || {};",
+                  "check('seller sees the order with the E2E item and total 70000', function () { pm.expect(o._id).to.eql(env('e2eOrderId')); pm.expect(o.sellerId).to.eql(env('sellerId')); pm.expect(o.customerId).to.eql(env('customerId')); pm.expect(o.items[0].productId).to.eql(env('e2eProductId')); pm.expect(o.totalAmount).to.eql(70000); pm.expect(o.orderStatus).to.eql('pending'); });",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/orders/{{e2eOrderId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "orders",
+                "{{e2eOrderId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "30 Dashboard order count increased by 1 (revenue not asserted)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "let __failed = false;",
+                  "const check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { __failed = true; throw e; } }); };",
+                  "const stopIfFailed = function () { if (__failed) { console.log('E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.'); if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else { postman.setNextRequest(null); } } return __failed; };",
+                  "const env = function (k) { return pm.environment.get(k); };",
+                  "check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });",
+                  "let json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }",
+                  "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "check('customerStatistics.totalOrders = baseline + 1', function () { pm.expect(json.data.customerStatistics.totalOrders).to.eql(Number(env('baselineTotalOrders')) + 1); });",
+                  "['token','userToken','customerOtp','customerName','addressSnapshot'].forEach(function (k) { pm.environment.set(k, ''); });",
+                  "if (!__failed) console.log('E2E COMPLETE. Do not rerun: the rerun guard (request 09) will stop a second run.');",
+                  "stopIfFailed();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/overview",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "overview"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

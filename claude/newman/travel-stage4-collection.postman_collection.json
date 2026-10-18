@@ -1,0 +1,2346 @@
+{
+ "info": {
+  "_postman_id": "dd902b0a-35f6-4ac1-b96f-b75444666e10",
+  "name": "Travel Stage 4 - Holiday Packages",
+  "description": "Prepared by Claude for the user to run from the repository root; not executed by Claude against the live backend. READ-ONLY: every travel request is a GET (plus write attempts that must be answered 404 because no write route exists); the only other POST is the existing seller login. All travel data is FICTITIOUS internal catalogue data, not live availability; no booking, payment, PNR, ticketing or cancellation exists. Requires the Travel Stage 4 holiday package fixture (10 rows) and the backend restarted with the Stage 3-10 travel modules. EXPIRY: dates before today (Asia/Kolkata) are rejected, so this suite passes only until 2027-12-15 inclusive. Any failed check stops the run. May be rerun.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('TRAVEL ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p._id, p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  H.overview = function (d) { d = d || {}; return JSON.stringify([d.productStatistics, d.customerStatistics, d.revenueStatistics, d.stockAlerts, (d.productViewStatistics || {}).totalViews]); };\n  // A successful catalogue response: exact message, exact data (computed independently when the suite was built).\n  H.ok = function (message, expected, cfg) {\n    cfg = cfg || {};\n    var d = json.data || {};\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success true, message \"' + message + '\"', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql(message); });\n    H.check('data source is labelled \"' + expected.dataSource + '\"', function () { pm.expect(d.dataSource).to.eql(expected.dataSource); });\n    if (cfg.listKey) {\n      H.check('exactly the expected items, in the expected order (' + expected[cfg.listKey].length + ')', function () {\n        pm.expect((d[cfg.listKey] || []).map(function (x) { return x._id || x.key; })).to.eql(expected[cfg.listKey].map(function (x) { return x._id || x.key; }));\n      });\n    }\n    if (cfg.hidden) {\n      H.check('internal catalogue fields are never exposed (' + cfg.hidden.join(', ') + ')', function () {\n        var items = cfg.listKey ? (d[cfg.listKey] || []) : [d[cfg.itemKey] || {}];\n        items.forEach(function (x) { cfg.hidden.forEach(function (k) { pm.expect(x, k).to.not.have.property(k); }); });\n      });\n    }\n    H.check('data is exactly the expected response (every field and value)', function () { pm.expect(d).to.eql(expected); });\n  };\n  H.bad = function (pattern) {\n    H.check('Status code is 400', function () { pm.response.to.have.status(400); });\n    H.check('success is false and no data is returned', function () { pm.expect(json.success).to.eql(false); pm.expect(json).to.not.have.property('data'); });\n    H.check('message explains the rejection', function () { pm.expect(json.message).to.be.a('string'); pm.expect(json.message).to.match(pattern); });\n  };\n  H.notFound = function (message) {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('success false, message \"' + message + '\", no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(message); pm.expect(json).to.not.have.property('data'); });\n  };\n  H.noRoute = function () {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('answered by the application 404 handler (no such route exists)', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.match(/^Route .* not found$/); pm.expect(json).to.not.have.property('data'); });\n  };\n  return H;\n})",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Baselines",
+   "item": [
+    {
+     "name": "A01 Seller login (used only for the existing-module baselines)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"baseProducts\", \"baseOverview\", \"taxonomySnapshot\", \"firstSnapshot\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Baseline - fingerprint of every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "if (!H.failed()) pm.environment.set('baseProducts', JSON.stringify(list.map(H.fingerprint).sort()));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A03 Baseline - seller dashboard overview",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard statistics present', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "if (!H.failed()) pm.environment.set('baseOverview', H.overview(d));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A04 Baseline - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('Stage 1 taxonomy still has 9 groups and 51 entries', function () { const g = json.data.groups; pm.expect(g.length).to.eql(9); pm.expect(g.reduce(function (n, x) { return n + x.items.length; }, 0)).to.eql(51); });",
+         "if (!H.failed()) pm.environment.set('taxonomySnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Options",
+   "item": [
+    {
+     "name": "O01 Holiday package options - exact static content",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday package options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"packageTypes\": [{\"key\": \"family\", \"label\": \"Family Package\"}, {\"key\": \"honeymoon\", \"label\": \"Honeymoon Package\"}, {\"key\": \"adventure\", \"label\": \"Adventure Trip\"}, {\"key\": \"group\", \"label\": \"Group Tour\"}, {\"key\": \"weekend\", \"label\": \"Weekend Getaway\"}], \"scopes\": [{\"key\": \"domestic\", \"label\": \"Domestic\"}, {\"key\": \"international\", \"label\": \"International\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Price: lowest first\"}, {\"key\": \"startDateAsc\", \"label\": \"Start date: earliest first\"}, {\"key\": \"durationAsc\", \"label\": \"Duration: shortest first\"}], \"limits\": {\"travellers\": {\"min\": 1, \"max\": 20, \"default\": 1}, \"nights\": {\"min\": 1, \"max\": 30}}, \"defaults\": {\"travellers\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"family-packages\", \"label\": \"Family Packages\", \"filter\": {\"packageType\": \"family\"}}, {\"taxonomyKey\": \"honeymoon-packages\", \"label\": \"Honeymoon Packages\", \"filter\": {\"packageType\": \"honeymoon\"}}, {\"taxonomyKey\": \"adventure-trips\", \"label\": \"Adventure Trips\", \"filter\": {\"packageType\": \"adventure\"}}, {\"taxonomyKey\": \"group-tours\", \"label\": \"Group Tours\", \"filter\": {\"packageType\": \"group\"}}, {\"taxonomyKey\": \"weekend-getaways\", \"label\": \"Weekend Getaways\", \"filter\": {\"packageType\": \"weekend\"}}, {\"taxonomyKey\": \"international-tours\", \"label\": \"International Tours\", \"filter\": {\"scope\": \"international\"}}, {\"taxonomyKey\": \"domestic-tours\", \"label\": \"Domestic Tours\", \"filter\": {\"scope\": \"domestic\"}}], \"pricing\": {\"currency\": \"INR\", \"per\": \"person\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "check('every category maps an entry of the Stage 1 taxonomy group \"holiday-packages\", in order', function () { const g = JSON.parse(env('taxonomySnapshot')).data.groups.filter(function (x) { return x.key === \"holiday-packages\"; })[0]; pm.expect((json.data.categories || []).map(function (c) { return [c.taxonomyKey, c.label]; })).to.eql(g.items.map(function (i) { return [i.key, i.label]; })); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/options",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "options"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "O02 Options identical with a token and stray parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday package options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"packageTypes\": [{\"key\": \"family\", \"label\": \"Family Package\"}, {\"key\": \"honeymoon\", \"label\": \"Honeymoon Package\"}, {\"key\": \"adventure\", \"label\": \"Adventure Trip\"}, {\"key\": \"group\", \"label\": \"Group Tour\"}, {\"key\": \"weekend\", \"label\": \"Weekend Getaway\"}], \"scopes\": [{\"key\": \"domestic\", \"label\": \"Domestic\"}, {\"key\": \"international\", \"label\": \"International\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Price: lowest first\"}, {\"key\": \"startDateAsc\", \"label\": \"Start date: earliest first\"}, {\"key\": \"durationAsc\", \"label\": \"Duration: shortest first\"}], \"limits\": {\"travellers\": {\"min\": 1, \"max\": 20, \"default\": 1}, \"nights\": {\"min\": 1, \"max\": 30}}, \"defaults\": {\"travellers\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"family-packages\", \"label\": \"Family Packages\", \"filter\": {\"packageType\": \"family\"}}, {\"taxonomyKey\": \"honeymoon-packages\", \"label\": \"Honeymoon Packages\", \"filter\": {\"packageType\": \"honeymoon\"}}, {\"taxonomyKey\": \"adventure-trips\", \"label\": \"Adventure Trips\", \"filter\": {\"packageType\": \"adventure\"}}, {\"taxonomyKey\": \"group-tours\", \"label\": \"Group Tours\", \"filter\": {\"packageType\": \"group\"}}, {\"taxonomyKey\": \"weekend-getaways\", \"label\": \"Weekend Getaways\", \"filter\": {\"packageType\": \"weekend\"}}, {\"taxonomyKey\": \"international-tours\", \"label\": \"International Tours\", \"filter\": {\"scope\": \"international\"}}, {\"taxonomyKey\": \"domestic-tours\", \"label\": \"Domestic Tours\", \"filter\": {\"scope\": \"domestic\"}}], \"pricing\": {\"currency\": \"INR\", \"per\": \"person\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/options?x=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "options"
+       ],
+       "query": [
+        {
+         "key": "x",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Search - matching",
+   "item": [
+    {
+     "name": "S01 All upcoming packages, no filters - fixture precondition",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000009\", \"packageName\": \"Demo Kochi Weekend\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-18\", \"endDate\": \"2027-12-20\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\"], \"price\": {\"pricePerPerson\": 8000, \"discountPrice\": null, \"effectivePrice\": 8000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 8000}, {\"_id\": \"66f0d0000000000000000002\", \"packageName\": \"Demo Goa Weekend Getaway\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-24\", \"endDate\": \"2027-12-26\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\", \"Breakfast\"], \"price\": {\"pricePerPerson\": 9000, \"discountPrice\": null, \"effectivePrice\": 9000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 9000}, {\"_id\": \"66f0d000000000000000000a\", \"packageName\": \"Demo Jaipur Heritage Family\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-27\", \"endDate\": \"2027-12-30\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Hotel\", \"Fort Tour\"], \"price\": {\"pricePerPerson\": 15000, \"discountPrice\": 13500, \"effectivePrice\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 13500}, {\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 16200}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}, {\"_id\": \"66f0d0000000000000000006\", \"packageName\": \"Demo Kerala Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\", \"country\": \"IN\"}, \"startDate\": \"2027-12-25\", \"endDate\": \"2027-12-28\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Houseboat\", \"Meals\"], \"price\": {\"pricePerPerson\": 30000, \"discountPrice\": null, \"effectivePrice\": 30000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 30000}, {\"_id\": \"66f0d0000000000000000005\", \"packageName\": \"Demo Dubai Group Tour\", \"providerName\": \"Demo Holidays\", \"packageType\": \"group\", \"scope\": \"international\", \"destination\": {\"name\": \"Dubai\", \"slug\": \"dubai\", \"country\": \"AE\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-28\", \"endDate\": \"2028-01-02\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Hotel\", \"City Tour\", \"Desert Safari\"], \"price\": {\"pricePerPerson\": 55000, \"discountPrice\": 49500, \"effectivePrice\": 49500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 49500}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 8, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "check('the zero-slot package and the inactive package are excluded', function () { const ids = json.data.packages.map(function (p) { return p._id; }); pm.expect(ids).to.not.include(\"66f0d0000000000000000007\"); pm.expect(ids).to.not.include(\"66f0d0000000000000000008\"); });",
+         "if (!H.failed()) pm.environment.set('firstSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S02 destination=Kochi",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": \"kochi\", \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000009\", \"packageName\": \"Demo Kochi Weekend\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-18\", \"endDate\": \"2027-12-20\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\"], \"price\": {\"pricePerPerson\": 8000, \"discountPrice\": null, \"effectivePrice\": 8000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 8000}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}, {\"_id\": \"66f0d0000000000000000006\", \"packageName\": \"Demo Kerala Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\", \"country\": \"IN\"}, \"startDate\": \"2027-12-25\", \"endDate\": \"2027-12-28\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Houseboat\", \"Meals\"], \"price\": {\"pricePerPerson\": 30000, \"discountPrice\": null, \"effectivePrice\": 30000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 30000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?destination=Kochi",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "destination",
+         "value": "Kochi"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S03 destination=kochi with 3 travellers (catalogue slots)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": \"kochi\", \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 3, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000009\", \"packageName\": \"Demo Kochi Weekend\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-18\", \"endDate\": \"2027-12-20\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\"], \"price\": {\"pricePerPerson\": 8000, \"discountPrice\": null, \"effectivePrice\": 8000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 3, \"totalPrice\": 24000}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 3, \"totalPrice\": 67500}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?destination=kochi&travellers=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "destination",
+         "value": "kochi"
+        },
+        {
+         "key": "travellers",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S04 from=Chennai",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": \"chennai\", \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000009\", \"packageName\": \"Demo Kochi Weekend\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-18\", \"endDate\": \"2027-12-20\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\"], \"price\": {\"pricePerPerson\": 8000, \"discountPrice\": null, \"effectivePrice\": 8000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 8000}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?from=Chennai",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S05 scope=international",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": \"international\", \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000005\", \"packageName\": \"Demo Dubai Group Tour\", \"providerName\": \"Demo Holidays\", \"packageType\": \"group\", \"scope\": \"international\", \"destination\": {\"name\": \"Dubai\", \"slug\": \"dubai\", \"country\": \"AE\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-28\", \"endDate\": \"2028-01-02\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Hotel\", \"City Tour\", \"Desert Safari\"], \"price\": {\"pricePerPerson\": 55000, \"discountPrice\": 49500, \"effectivePrice\": 49500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 49500}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?scope=international",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S06 packageType=honeymoon",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": \"honeymoon\", \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000006\", \"packageName\": \"Demo Kerala Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\", \"country\": \"IN\"}, \"startDate\": \"2027-12-25\", \"endDate\": \"2027-12-28\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Houseboat\", \"Meals\"], \"price\": {\"pricePerPerson\": 30000, \"discountPrice\": null, \"effectivePrice\": 30000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 30000}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?packageType=honeymoon",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "packageType",
+         "value": "honeymoon"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S07 minNights=4",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": 4, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 16200}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}, {\"_id\": \"66f0d0000000000000000005\", \"packageName\": \"Demo Dubai Group Tour\", \"providerName\": \"Demo Holidays\", \"packageType\": \"group\", \"scope\": \"international\", \"destination\": {\"name\": \"Dubai\", \"slug\": \"dubai\", \"country\": \"AE\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-28\", \"endDate\": \"2028-01-02\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Hotel\", \"City Tour\", \"Desert Safari\"], \"price\": {\"pricePerPerson\": 55000, \"discountPrice\": 49500, \"effectivePrice\": 49500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 49500}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 4, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?minNights=4",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "minNights",
+         "value": "4"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S08 minNights=3 and maxNights=4",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": 3, \"maxNights\": 4, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d000000000000000000a\", \"packageName\": \"Demo Jaipur Heritage Family\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-27\", \"endDate\": \"2027-12-30\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Hotel\", \"Fort Tour\"], \"price\": {\"pricePerPerson\": 15000, \"discountPrice\": 13500, \"effectivePrice\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 13500}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}, {\"_id\": \"66f0d0000000000000000006\", \"packageName\": \"Demo Kerala Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\", \"country\": \"IN\"}, \"startDate\": \"2027-12-25\", \"endDate\": \"2027-12-28\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Houseboat\", \"Meals\"], \"price\": {\"pricePerPerson\": 30000, \"discountPrice\": null, \"effectivePrice\": 30000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 30000}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 4, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?minNights=3&maxNights=4",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "minNights",
+         "value": "3"
+        },
+        {
+         "key": "maxNights",
+         "value": "4"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S09 Exact startDate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": \"2027-12-20\", \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 16200}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?startDate=2027-12-20",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "startDate",
+         "value": "2027-12-20"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S10 A destination with no packages is an empty 200",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": \"paris\", \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 0, \"totalPages\": 0}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?destination=Paris",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "destination",
+         "value": "Paris"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S11 Combined: domestic family packages for 2",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 2, \"packageType\": \"family\", \"scope\": \"domestic\", \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d000000000000000000a\", \"packageName\": \"Demo Jaipur Heritage Family\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-27\", \"endDate\": \"2027-12-30\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Hotel\", \"Fort Tour\"], \"price\": {\"pricePerPerson\": 15000, \"discountPrice\": 13500, \"effectivePrice\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 2, \"totalPrice\": 27000}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 2, \"totalPrice\": 45000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?scope=domestic&packageType=family&travellers=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "packageType",
+         "value": "family"
+        },
+        {
+         "key": "travellers",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Search - order and paging",
+   "item": [
+    {
+     "name": "P01 sort=startDateAsc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"startDateAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000009\", \"packageName\": \"Demo Kochi Weekend\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-18\", \"endDate\": \"2027-12-20\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\"], \"price\": {\"pricePerPerson\": 8000, \"discountPrice\": null, \"effectivePrice\": 8000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 8000}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}, {\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 16200}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}, {\"_id\": \"66f0d0000000000000000002\", \"packageName\": \"Demo Goa Weekend Getaway\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-24\", \"endDate\": \"2027-12-26\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\", \"Breakfast\"], \"price\": {\"pricePerPerson\": 9000, \"discountPrice\": null, \"effectivePrice\": 9000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 9000}, {\"_id\": \"66f0d0000000000000000006\", \"packageName\": \"Demo Kerala Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\", \"country\": \"IN\"}, \"startDate\": \"2027-12-25\", \"endDate\": \"2027-12-28\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Houseboat\", \"Meals\"], \"price\": {\"pricePerPerson\": 30000, \"discountPrice\": null, \"effectivePrice\": 30000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 30000}, {\"_id\": \"66f0d000000000000000000a\", \"packageName\": \"Demo Jaipur Heritage Family\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-27\", \"endDate\": \"2027-12-30\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Hotel\", \"Fort Tour\"], \"price\": {\"pricePerPerson\": 15000, \"discountPrice\": 13500, \"effectivePrice\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 13500}, {\"_id\": \"66f0d0000000000000000005\", \"packageName\": \"Demo Dubai Group Tour\", \"providerName\": \"Demo Holidays\", \"packageType\": \"group\", \"scope\": \"international\", \"destination\": {\"name\": \"Dubai\", \"slug\": \"dubai\", \"country\": \"AE\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-28\", \"endDate\": \"2028-01-02\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Hotel\", \"City Tour\", \"Desert Safari\"], \"price\": {\"pricePerPerson\": 55000, \"discountPrice\": 49500, \"effectivePrice\": 49500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 49500}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 8, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?sort=startDateAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "sort",
+         "value": "startDateAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P02 sort=durationAsc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"durationAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000009\", \"packageName\": \"Demo Kochi Weekend\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-18\", \"endDate\": \"2027-12-20\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\"], \"price\": {\"pricePerPerson\": 8000, \"discountPrice\": null, \"effectivePrice\": 8000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 8000}, {\"_id\": \"66f0d0000000000000000002\", \"packageName\": \"Demo Goa Weekend Getaway\", \"providerName\": \"Demo Holidays\", \"packageType\": \"weekend\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Goa\", \"slug\": \"goa\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-24\", \"endDate\": \"2027-12-26\", \"durationNights\": 2, \"durationDays\": 3, \"inclusions\": [\"Hotel\", \"Breakfast\"], \"price\": {\"pricePerPerson\": 9000, \"discountPrice\": null, \"effectivePrice\": 9000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 9000}, {\"_id\": \"66f0d000000000000000000a\", \"packageName\": \"Demo Jaipur Heritage Family\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Jaipur\", \"slug\": \"jaipur\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-27\", \"endDate\": \"2027-12-30\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Hotel\", \"Fort Tour\"], \"price\": {\"pricePerPerson\": 15000, \"discountPrice\": 13500, \"effectivePrice\": 13500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 13500}, {\"_id\": \"66f0d0000000000000000006\", \"packageName\": \"Demo Kerala Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\", \"country\": \"IN\"}, \"startDate\": \"2027-12-25\", \"endDate\": \"2027-12-28\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Houseboat\", \"Meals\"], \"price\": {\"pricePerPerson\": 30000, \"discountPrice\": null, \"effectivePrice\": 30000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 30000}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}, {\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 16200}, {\"_id\": \"66f0d0000000000000000005\", \"packageName\": \"Demo Dubai Group Tour\", \"providerName\": \"Demo Holidays\", \"packageType\": \"group\", \"scope\": \"international\", \"destination\": {\"name\": \"Dubai\", \"slug\": \"dubai\", \"country\": \"AE\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-28\", \"endDate\": \"2028-01-02\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Hotel\", \"City Tour\", \"Desert Safari\"], \"price\": {\"pricePerPerson\": 55000, \"discountPrice\": 49500, \"effectivePrice\": 49500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 49500}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 8, \"totalPages\": 1}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?sort=durationAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "sort",
+         "value": "durationAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P03 Paging - page 2 of 3-per-page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 16200}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}, {\"_id\": \"66f0d0000000000000000006\", \"packageName\": \"Demo Kerala Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\", \"country\": \"IN\"}, \"startDate\": \"2027-12-25\", \"endDate\": \"2027-12-28\", \"durationNights\": 3, \"durationDays\": 4, \"inclusions\": [\"Houseboat\", \"Meals\"], \"price\": {\"pricePerPerson\": 30000, \"discountPrice\": null, \"effectivePrice\": 30000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 30000}], \"pagination\": {\"page\": 2, \"limit\": 3, \"total\": 8, \"totalPages\": 3}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?limit=3&page=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "3"
+        },
+        {
+         "key": "page",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P04 Paging - last page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday packages fetched successfully\", {\"search\": {\"destination\": null, \"from\": null, \"startDate\": null, \"minNights\": null, \"maxNights\": null, \"travellers\": 1, \"packageType\": null, \"scope\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"packages\": [{\"_id\": \"66f0d0000000000000000005\", \"packageName\": \"Demo Dubai Group Tour\", \"providerName\": \"Demo Holidays\", \"packageType\": \"group\", \"scope\": \"international\", \"destination\": {\"name\": \"Dubai\", \"slug\": \"dubai\", \"country\": \"AE\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-28\", \"endDate\": \"2028-01-02\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Hotel\", \"City Tour\", \"Desert Safari\"], \"price\": {\"pricePerPerson\": 55000, \"discountPrice\": 49500, \"effectivePrice\": 49500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 49500}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 85000}], \"pagination\": {\"page\": 3, \"limit\": 3, \"total\": 8, \"totalPages\": 3}}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?limit=3&page=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "3"
+        },
+        {
+         "key": "page",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Trending packages",
+   "item": [
+    {
+     "name": "T01 Trending packages",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Trending packages fetched successfully\", {\"dataSource\": \"internal-catalog\", \"filters\": {\"scope\": null}, \"packages\": [{\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}}, {\"_id\": \"66f0d0000000000000000004\", \"packageName\": \"Demo Maldives Honeymoon\", \"providerName\": \"Demo Holidays\", \"packageType\": \"honeymoon\", \"scope\": \"international\", \"destination\": {\"name\": \"Male\", \"slug\": \"male\", \"country\": \"MV\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-22\", \"endDate\": \"2027-12-26\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Resort\", \"Transfers\", \"Meals\"], \"price\": {\"pricePerPerson\": 85000, \"discountPrice\": null, \"effectivePrice\": 85000, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"person\"}}]}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/trending",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "trending"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "T02 Trending packages - domestic",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Trending packages fetched successfully\", {\"dataSource\": \"internal-catalog\", \"filters\": {\"scope\": \"domestic\"}, \"packages\": [{\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}}, {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}}]}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/trending?scope=domestic",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "trending"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "T03 Trending packages - limit 1",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Trending packages fetched successfully\", {\"dataSource\": \"internal-catalog\", \"filters\": {\"scope\": null}, \"packages\": [{\"_id\": \"66f0d0000000000000000003\", \"packageName\": \"Demo Manali Adventure Trek\", \"providerName\": \"Demo Holidays\", \"packageType\": \"adventure\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Manali\", \"slug\": \"manali\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Delhi\", \"slug\": \"delhi\", \"country\": \"IN\"}, \"startDate\": \"2027-12-20\", \"endDate\": \"2027-12-25\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Camps\", \"Guide\", \"Meals\"], \"price\": {\"pricePerPerson\": 18000, \"discountPrice\": 16200, \"effectivePrice\": 16200, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}}]}, {\"listKey\": \"packages\", \"itemKey\": null, \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/trending?limit=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "trending"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Package detail",
+   "item": [
+    {
+     "name": "D01 Detail - default 1 traveller",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday package fetched successfully\", {\"dataSource\": \"internal-catalog\", \"package\": {\"_id\": \"66f0d0000000000000000001\", \"packageName\": \"Demo Kerala Family Escape\", \"providerName\": \"Demo Holidays\", \"packageType\": \"family\", \"scope\": \"domestic\", \"destination\": {\"name\": \"Kochi\", \"slug\": \"kochi\", \"country\": \"IN\"}, \"departureCity\": {\"name\": \"Chennai\", \"slug\": \"chennai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-19\", \"endDate\": \"2027-12-23\", \"durationNights\": 4, \"durationDays\": 5, \"inclusions\": [\"Hotel\", \"Breakfast\", \"Sightseeing\"], \"price\": {\"pricePerPerson\": 25000, \"discountPrice\": 22500, \"effectivePrice\": 22500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 1, \"totalPrice\": 22500}}, {\"listKey\": null, \"itemKey\": \"package\", \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/66f0d0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "66f0d0000000000000000001"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Detail - 4 travellers",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Holiday package fetched successfully\", {\"dataSource\": \"internal-catalog\", \"package\": {\"_id\": \"66f0d0000000000000000005\", \"packageName\": \"Demo Dubai Group Tour\", \"providerName\": \"Demo Holidays\", \"packageType\": \"group\", \"scope\": \"international\", \"destination\": {\"name\": \"Dubai\", \"slug\": \"dubai\", \"country\": \"AE\"}, \"departureCity\": {\"name\": \"Mumbai\", \"slug\": \"mumbai\", \"country\": \"IN\"}, \"startDate\": \"2027-12-28\", \"endDate\": \"2028-01-02\", \"durationNights\": 5, \"durationDays\": 6, \"inclusions\": [\"Hotel\", \"City Tour\", \"Desert Safari\"], \"price\": {\"pricePerPerson\": 55000, \"discountPrice\": 49500, \"effectivePrice\": 49500, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"person\"}, \"travellers\": 4, \"totalPrice\": 198000}}, {\"listKey\": null, \"itemKey\": \"package\", \"hidden\": [\"slotsAvailable\", \"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePrice\", \"pricePerPerson\", \"discountPrice\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/66f0d0000000000000000005?travellers=4",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "66f0d0000000000000000005"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "4"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Inactive package is not found",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Holiday package not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/66f0d0000000000000000008",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "66f0d0000000000000000008"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D04 Well-formed unknown id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Holiday package not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/66f0d00000000000000000ff",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "66f0d00000000000000000ff"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D05 Malformed id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Invalid package id$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "not-an-id"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D06 travellers=21",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 20$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/66f0d0000000000000000001?travellers=21",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "66f0d0000000000000000001"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "21"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Invalid requests and absent write routes",
+   "item": [
+    {
+     "name": "X01 destination with digits",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^destination must be a place name of letters, spaces or hyphens \\(at most 60 characters\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?destination=Goa2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "destination",
+         "value": "Goa2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X02 startDate in the past",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^startDate must not be in the past \\(today is \\d{4}-\\d{2}-\\d{2} in Asia\\/Kolkata\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?startDate=2020-01-01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "startDate",
+         "value": "2020-01-01"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X03 Impossible startDate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^startDate must be a real date in YYYY-MM-DD format$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?startDate=2027-02-30",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "startDate",
+         "value": "2027-02-30"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X04 minNights=0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^minNights must be a whole number between 1 and 30$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?minNights=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "minNights",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X05 maxNights=31",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^maxNights must be a whole number between 1 and 30$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?maxNights=31",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "maxNights",
+         "value": "31"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X06 minNights greater than maxNights",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^minNights must not be greater than maxNights$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?minNights=5&maxNights=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "minNights",
+         "value": "5"
+        },
+        {
+         "key": "maxNights",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X07 travellers=0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 20$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?travellers=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X08 packageType cruise",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^packageType must be one of: family, honeymoon, adventure, group, weekend$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?packageType=cruise",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "packageType",
+         "value": "cruise"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X09 scope regional",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^scope must be one of: domestic, international$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?scope=regional",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "regional"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X10 sort=popularity",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^sort must be one of: priceAsc, startDateAsc, durationAsc$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?sort=popularity",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "sort",
+         "value": "popularity"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X11 Unsupported parameter",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): adults\\./);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?adults=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "adults",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X12 Same parameter twice",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^scope must be provided only once as a single value$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search?scope=domestic&scope=international",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "scope",
+         "value": "international"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X13 Trending - scope bad",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^scope must be one of: domestic, international$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/trending?scope=local",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "trending"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "local"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X14 No write route - POST /api/travel/packages/search",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"destination\": \"Goa\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X15 No write route - PUT /api/travel/packages/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/66f0d0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "66f0d0000000000000000001"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"pricePerPerson\": 1\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X16 No write route - DELETE /api/travel/packages/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/66f0d0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "66f0d0000000000000000001"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X17 No such path - GET /api/travel/packages",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "7 Untouched proof",
+   "item": [
+    {
+     "name": "Z01 Untouched - every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('every seller product unchanged since the start', function () { pm.expect(JSON.stringify((json.data || []).map(H.fingerprint).sort())).to.eql(env('baseProducts')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z02 Untouched - seller dashboard overview (orders, revenue, payments, stock, views)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('dashboard figures identical to the start', function () { pm.expect(H.overview(json.data)).to.eql(env('baseOverview')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z03 Untouched - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('byte-identical to the start', function () { pm.expect(JSON.stringify(json)).to.eql(env('taxonomySnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z04 S01 package listing unchanged after every request above",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('response identical to the first request of this suite (nothing was created, changed or removed)', function () { pm.expect(JSON.stringify(json)).to.eql(env('firstSnapshot')); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('TRAVEL STAGE 4 COMPLETE. Read-only; may be rerun until 2027-12-15 (Asia/Kolkata).');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/packages/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "packages",
+        "search"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1689 @@
+{
+ "info": {
+  "_postman_id": "948461e1-98e2-49da-b9ad-88ffa4c4398b",
+  "name": "Phase 22 - Final Appliance commerce E2E",
+  "description": "Prepared by Claude for the user to run ONCE from the repository root; not executed by Claude. MUTATES DATA: creates one product, one order and one pending COD payment, and reduces the product's stock by 2. Any failed check stops the run. No cleanup. A rerun is stopped by the guard in B02.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('FINAL E2E ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  return H;\n})",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Authentication and discovery",
+   "item": [
+    {
+     "name": "A01 Seller login",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"userToken\", \"customerOtp\", \"customerId\", \"customerName\", \"addressId\", \"addressSnapshot\", \"applianceId\", \"largeSubId\", \"washingLeafId\", \"sellerId\", \"baselineFingerprints\", \"baselineProductCount\", \"baselineCustomerOrderCount\", \"expectedCustomerDelta\", \"baselineSalesTotal\", \"baselineOverview\", \"gApplianceId\", \"e2eProductId\", \"gCartProductId\", \"gCartItemId\", \"gCheckoutAddressId\", \"e2eOrderId\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Customer login - request OTP",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('OTP returned by the development API', function () { pm.expect(json.success).to.eql(true); pm.expect(json.otp).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('customerOtp', json.otp);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/user/login/request-otp",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "login",
+        "request-otp"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"identifier\": \"{{customerIdentifier}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A03 Customer login - verify OTP",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('customer token received', function () { pm.expect(json.success).to.eql(true); pm.expect(json.token).to.be.a('string').and.not.empty; pm.expect(json.data.id).to.be.a('string'); });",
+         "pm.environment.set('customerOtp', '');",
+         "if (!H.failed()) { pm.environment.set('userToken', json.token); pm.environment.set('customerId', json.data.id); pm.environment.set('customerName', json.data.name); }",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/user/login/verify-otp",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "login",
+        "verify-otp"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"identifier\": \"{{customerIdentifier}}\",\n  \"otp\": \"{{customerOtp}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A04 Discover the customer's delivery address",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('customer has at least one saved address', function () { pm.expect(list.length).to.be.at.least(1); });",
+         "const a = list[0] || {};",
+         "check('first address (default first) has the fields checkout snapshots', function () { ['fullName', 'phone', 'flatNumber', 'addressLine', 'city', 'pincode', 'district', 'state', 'addressType'].forEach(function (f) { pm.expect(a[f], f).to.be.a('string').and.not.empty; }); });",
+         "if (!H.failed()) { pm.environment.set('addressId', a._id); pm.environment.set('addressSnapshot', JSON.stringify({ fullName: a.fullName, phone: a.phone, city: a.city, pincode: a.pincode, state: a.state, addressType: a.addressType })); }",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/user/addresses",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "addresses"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A05 Discover Appliance",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const h = (json.data || []).filter(function (d) { return d.name === 'Appliance'; });",
+         "check('exactly one Appliance category', function () { pm.expect(h.length).to.eql(1); });",
+         "if (!H.failed()) pm.environment.set('applianceId', h[0]._id);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/categories",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "categories"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A06 Discover Large Appliances",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const h = (json.data || []).filter(function (d) { return d.name === 'Large Appliances'; });",
+         "check('exactly one Large Appliances under Appliance', function () { pm.expect(h.length).to.eql(1); });",
+         "if (!H.failed()) pm.environment.set('largeSubId', h[0]._id);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/subcategories?categoryId={{applianceId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "subcategories"
+       ],
+       "query": [
+        {
+         "key": "categoryId",
+         "value": "{{applianceId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A07 Discover Washing machine",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const h = (json.data || []).filter(function (d) { return d.name === 'Washing machine'; });",
+         "check('exactly one Washing machine under Large Appliances', function () { pm.expect(h.length).to.eql(1); });",
+         "if (!H.failed()) pm.environment.set('washingLeafId', h[0]._id);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{largeSubId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "subsubcategories"
+       ],
+       "query": [
+        {
+         "key": "subcategoryId",
+         "value": "{{largeSubId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Guards and baselines (no catalog, cart or order change)",
+   "item": [
+    {
+     "name": "B01 PRECONDITION - customer cart has no active items",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('PRECONDITION: no active cart item (checkout orders every active item). Nothing is removed; the run stops here if this fails.', function () { pm.expect(json.data.items).to.be.an('array'); pm.expect(json.data.items.length).to.eql(0); pm.expect(json.data.summary.activeItemCount).to.eql(0); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/user/cart",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "cart"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "B02 RERUN GUARD + fingerprint of every existing product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const mine = json.data || [];",
+         "check('RERUN GUARD: no product named exactly \"Phase 22 E2E Washing Machine\" exists. Nothing is deleted; the run stops here if this fails.', function () { pm.expect(mine.filter(function (p) { return p.name === \"Phase 22 E2E Washing Machine\"; }).length).to.eql(0); });",
+         "check('the seller has existing products to fingerprint', function () { pm.expect(mine.length).to.be.at.least(1); });",
+         "if (!H.failed()) { const fp = {}; mine.forEach(function (p) { fp[p._id] = H.fingerprint(p); }); pm.environment.set('baselineFingerprints', JSON.stringify(fp)); pm.environment.set('baselineProductCount', String(mine.length)); pm.environment.set('sellerId', mine[0].sellerId); }",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "B03 PRECONDITION - the Washing machine leaf lists no product yet",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('no active product is listed under Washing machine, so the E2E product will be the only one there', function () { pm.expect(json.data).to.be.an('array'); pm.expect(json.data.length).to.eql(0); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products?subSubCategoryId={{washingLeafId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products"
+       ],
+       "query": [
+        {
+         "key": "subSubCategoryId",
+         "value": "{{washingLeafId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "B04 Baseline - customer order history",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const orders = json.data || [];",
+         "check('order list is an array', function () { pm.expect(json.data).to.be.an('array'); });",
+         "if (!H.failed()) { pm.environment.set('baselineCustomerOrderCount', String(orders.length));",
+         "  const already = orders.some(function (o) { return o.sellerId === env('sellerId'); }); pm.environment.set('expectedCustomerDelta', already ? '0' : '1');",
+         "  console.log('Customer already has an order with this seller: ' + already + ' -> dashboard totalCustomers is expected to change by ' + (already ? 0 : 1)); }",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/user/orders",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "orders"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "B05 Baseline - seller sales-report total",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('pagination total is a number', function () { pm.expect(json.data.pagination.total).to.be.a('number'); });",
+         "if (!H.failed()) pm.environment.set('baselineSalesTotal', String(json.data.pagination.total));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/sales-report?limit=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "sales-report"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "B06 Baseline - seller dashboard; opens the create gate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {}; const ps = d.productStatistics || {}; const cs = d.customerStatistics || {}; const rs = d.revenueStatistics || {}; const sa = d.stockAlerts || {}; const pv = d.productViewStatistics || {};",
+         "check('dashboard statistics are numbers', function () { ['totalProducts', 'activeProducts', 'inStockProducts', 'lowStockProducts', 'noStockProducts'].forEach(function (k) { pm.expect(ps[k], k).to.be.a('number'); }); pm.expect(cs.totalOrders).to.be.a('number'); pm.expect(cs.totalCustomers).to.be.a('number'); pm.expect(rs.totalRevenue).to.be.a('number'); pm.expect(rs.totalCompletedPayments).to.be.a('number'); pm.expect(pv.totalViews).to.be.a('number'); pm.expect(sa.lowStock).to.be.an('array'); pm.expect(sa.noStock).to.be.an('array'); });",
+         "check('dashboard product count equals the seller product list (same moment, before any change)', function () { pm.expect(ps.totalProducts).to.eql(Number(env('baselineProductCount'))); });",
+         "check('every value needed by the run is present', function () { ['token', 'userToken', 'customerId', 'customerName', 'addressId', 'addressSnapshot', 'applianceId', 'largeSubId', 'washingLeafId', 'sellerId', 'baselineFingerprints', 'baselineProductCount', 'baselineCustomerOrderCount', 'expectedCustomerDelta', 'baselineSalesTotal'].forEach(function (k) { pm.expect(env(k), k).to.be.a('string').and.not.empty; }); });",
+         "if (!H.failed()) { pm.environment.set('baselineOverview', JSON.stringify({ ps: ps, cs: cs, rs: rs, views: pv.totalViews, lowIds: sa.lowStock.map(function (x) { return x.productId; }), noIds: sa.noStock.map(function (x) { return x.productId; }) })); pm.environment.set('gApplianceId', env('applianceId')); }",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "description": "Captured BEFORE the E2E product exists, so every later dashboard assertion is relative to this point."
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Create the dedicated product",
+   "item": [
+    {
+     "name": "C01 CREATE the dedicated product - Phase 22 E2E Washing Machine",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "if (!pm.environment.get('gApplianceId')) {",
+         "  console.log('FINAL E2E GATE CLOSED: the guards did not all pass, so no product may be created - this request has no valid target and the API will reject it without changing data.');",
+         "  if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+         "}"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 201', function () { pm.response.to.have.status(201); });",
+         "const p = json.data || {};",
+         "check('name, brand, leaf level', function () { pm.expect(json.message).to.eql('Product created successfully'); pm.expect(p.name).to.eql(\"Phase 22 E2E Washing Machine\"); pm.expect(p.brand).to.eql(\"Bosch\"); pm.expect(p.categoryLevel).to.eql('subSubCategory'); });",
+         "check('path = Appliance / Large Appliances / Washing machine', function () { pm.expect(p.categoryId).to.eql(env('applianceId')); pm.expect(p.subcategoryId).to.eql(env('largeSubId')); pm.expect(p.subSubCategoryId).to.eql(env('washingLeafId')); });",
+         "check('stock 5, actualPrice 40000, discountPrice 36000', function () { pm.expect(p.stock).to.eql(5); pm.expect(p.actualPrice).to.eql(40000); pm.expect(p.discountPrice).to.eql(36000); });",
+         "check('active, viewCount 0, owned by the logged-in seller, a new id', function () { pm.expect(p.status).to.eql('active'); pm.expect(p.viewCount).to.eql(0); pm.expect(p.sellerId).to.eql(env('sellerId')); pm.expect(Object.keys(JSON.parse(env('baselineFingerprints'))).indexOf(p._id)).to.eql(-1); });",
+         "if (p._id) pm.environment.set('e2eProductId', p._id);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/products",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"productName\": \"Phase 22 E2E Washing Machine\",\n  \"categoryId\": \"{{gApplianceId}}\",\n  \"subcategoryId\": \"{{largeSubId}}\",\n  \"subsubcategoryId\": \"{{washingLeafId}}\",\n  \"categoryLevel\": \"subSubCategory\",\n  \"size\": \"7 kg\",\n  \"quantity\": 5,\n  \"color\": \"White\",\n  \"brand\": \"Bosch\",\n  \"actualPrice\": 40000,\n  \"discountPrice\": 36000,\n  \"returnStatus\": \"Returnable (Within 7 days)\",\n  \"description\": \"Phase 22 final Appliance commerce E2E product. Created by the final E2E Newman suite.\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Public discovery and guest detail",
+   "item": [
+    {
+     "name": "D01 Browse by Washing machine leaf - exactly the E2E product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const rows = json.data || []; const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+         "check('exactly one row and it is the E2E product', function () { pm.expect(rows.length).to.eql(1); pm.expect(hits.length).to.eql(1); pm.expect(rows[0].status).to.eql('active'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products?subSubCategoryId={{washingLeafId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products"
+       ],
+       "query": [
+        {
+         "key": "subSubCategoryId",
+         "value": "{{washingLeafId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Browse by Appliance category - contains the E2E product once",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const rows = json.data || []; const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+         "check('listed exactly once; no duplicate ids; all rows active', function () { pm.expect(hits.length).to.eql(1); const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products?categoryId={{applianceId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products"
+       ],
+       "query": [
+        {
+         "key": "categoryId",
+         "value": "{{applianceId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Composite filter - Appliance + brand + effective price 35999..36001 + hasDiscount + excludeOutOfStock + discountDesc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const rows = json.data || []; const hits = rows.filter(function (p) { return p._id === env('e2eProductId'); });",
+         "check('the E2E product is returned exactly once', function () { pm.expect(hits.length).to.eql(1); });",
+         "check('every returned row satisfies all the filters (real discount, in stock, brand Bosch, discount price inside the window)', function () { rows.forEach(function (p) { pm.expect((typeof p.discountPrice === 'number' && p.discountPrice < p.actualPrice && p.stock > 0 && String(p.brand).toLowerCase() === 'bosch' && p.discountPrice >= 35999 && p.discountPrice <= 36001), 'row ' + p.name).to.eql(true); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products?categoryId={{applianceId}}&brand=Bosch&minPrice=35999&maxPrice=36001&hasDiscount=true&excludeOutOfStock=true&sort=discountDesc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products"
+       ],
+       "query": [
+        {
+         "key": "categoryId",
+         "value": "{{applianceId}}"
+        },
+        {
+         "key": "brand",
+         "value": "Bosch"
+        },
+        {
+         "key": "minPrice",
+         "value": "35999"
+        },
+        {
+         "key": "maxPrice",
+         "value": "36001"
+        },
+        {
+         "key": "hasDiscount",
+         "value": "true"
+        },
+        {
+         "key": "excludeOutOfStock",
+         "value": "true"
+        },
+        {
+         "key": "sort",
+         "value": "discountDesc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D04 GUEST product detail - specifications null, viewCount 1; opens the cart gate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const p = json.data || {};",
+         "check('detail matches the E2E product', function () { pm.expect(json.message).to.eql('Product fetched successfully'); pm.expect(p._id).to.eql(env('e2eProductId')); pm.expect(p.name).to.eql(\"Phase 22 E2E Washing Machine\"); pm.expect(p.brand).to.eql(\"Bosch\"); pm.expect(p.actualPrice).to.eql(40000); pm.expect(p.discountPrice).to.eql(36000); pm.expect(p.stock).to.eql(5); pm.expect(p.status).to.eql('active'); });",
+         "check('specifications exists and is exactly null (Stage 3 behaviour; also proves the current backend is running)', function () { pm.expect(Object.prototype.hasOwnProperty.call(p, 'specifications')).to.eql(true); pm.expect(p.specifications).to.eql(null); });",
+         "check('viewCount is exactly 1 after this first view', function () { pm.expect(p.viewCount).to.eql(1); });",
+         "if (!H.failed()) pm.environment.set('gCartProductId', env('e2eProductId'));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/view/{{e2eProductId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "view",
+        "{{e2eProductId}}"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      },
+      "description": "Sent without any token: no Recently Viewed row is written."
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Cart",
+   "item": [
+    {
+     "name": "E01 Add quantity 1 to the customer cart",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "if (!pm.environment.get('gCartProductId')) {",
+         "  console.log('FINAL E2E GATE CLOSED: the E2E product was not created and verified - this request has no valid target and the API will reject it without changing data.');",
+         "  if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+         "}"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const its = (json.data && json.data.items) || []; const it = its[0] || {};",
+         "check('cart holds exactly one active item: the E2E product, quantity 1', function () { pm.expect(json.message).to.eql('Product added to cart'); pm.expect(its.length).to.eql(1); pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.quantity).to.eql(1); });",
+         "check('unit price is the discount price 36000', function () { pm.expect(it.unitPrice).to.eql(36000); pm.expect(it.lineTotal).to.eql(36000); });",
+         "if (!H.failed()) pm.environment.set('gCartItemId', it.itemId);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/user/cart/items",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "cart",
+        "items"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"productId\": \"{{gCartProductId}}\",\n  \"quantity\": 1\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "E02 Update the cart item to quantity 2",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "if (!pm.environment.get('gCartItemId')) {",
+         "  console.log('FINAL E2E GATE CLOSED: the cart add did not succeed - this request has no valid target and the API will reject it without changing data.');",
+         "  if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+         "}"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const its = (json.data && json.data.items) || []; const it = its[0] || {};",
+         "check('still one item; quantity 2; line total 72000', function () { pm.expect(json.message).to.eql('Cart item quantity updated'); pm.expect(its.length).to.eql(1); pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.quantity).to.eql(2); pm.expect(it.unitPrice).to.eql(36000); pm.expect(it.lineTotal).to.eql(72000); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/user/cart/items/{{gCartItemId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "cart",
+        "items",
+        "{{gCartItemId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"quantity\": 2\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "E03 GATE - cart holds only the E2E product at quantity 2; opens the checkout gate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const its = (json.data && json.data.items) || []; const it = its[0] || {}; const s = (json.data && json.data.summary) || {};",
+         "check('GATE: exactly one active cart item and it is the E2E product', function () { pm.expect(its.length).to.eql(1); pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.itemId).to.eql(env('gCartItemId')); });",
+         "check('quantity 2, unit price 36000 (effective price), line total 72000, available, stock still 5', function () { pm.expect(it.quantity).to.eql(2); pm.expect(it.unitPrice).to.eql(36000); pm.expect(it.lineTotal).to.eql(72000); pm.expect(it.available).to.eql(true); pm.expect(it.stock).to.eql(5); });",
+         "check('summary: subtotal 80000, discount 8000, totalAmount 72000, 1 active item', function () { pm.expect(s.subtotal).to.eql(80000); pm.expect(s.discount).to.eql(8000); pm.expect(s.totalAmount).to.eql(72000); pm.expect(s.activeItemCount).to.eql(1); });",
+         "if (!H.failed()) pm.environment.set('gCheckoutAddressId', env('addressId'));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/user/cart",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "cart"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Checkout",
+   "item": [
+    {
+     "name": "F01 CHECKOUT (COD)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "if (!pm.environment.get('gCheckoutAddressId')) {",
+         "  console.log('FINAL E2E GATE CLOSED: the cart was not proven to hold only the E2E product at quantity 2 - this request has no valid target and the API will reject it without changing data.');",
+         "  if (pm.execution && pm.execution.skipRequest) { pm.execution.skipRequest(); }",
+         "}"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 201', function () { pm.response.to.have.status(201); });",
+         "const orders = (json.data && json.data.orders) || []; const o = orders[0] || { items: [] };",
+         "check('message and exactly one order', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Order placed successfully'); pm.expect(orders.length).to.eql(1); });",
+         "if (o.orderId) pm.environment.set('e2eOrderId', o.orderId);",
+         "check('order pending; payment COD and pending (current behaviour - there is no payment-completion flow)', function () { pm.expect(o.orderStatus).to.eql('pending'); pm.expect(o.paymentMethod).to.eql('cod'); pm.expect(o.paymentStatus).to.eql('pending'); });",
+         "check('order belongs to the product\\'s seller', function () { pm.expect(o.sellerId).to.eql(env('sellerId')); });",
+         "check('exactly one item: the E2E product, quantity 2, snapshotted price 36000', function () { pm.expect(o.items.length).to.eql(1); const it = o.items[0]; pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.productName).to.eql(\"Phase 22 E2E Washing Machine\"); pm.expect(it.quantity).to.eql(2); pm.expect(it.price).to.eql(36000); });",
+         "check('totalAmount 72000, platformFee 0', function () { pm.expect(o.totalAmount).to.eql(72000); pm.expect(o.platformFee).to.eql(0); });",
+         "check('delivery address is a snapshot of the discovered address', function () { const a = JSON.parse(env('addressSnapshot')); Object.keys(a).forEach(function (k) { pm.expect(o.deliveryAddress[k], k).to.eql(a[k]); }); pm.expect(o.deliveryAddress).to.not.have.property('isDefault'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/user/checkout",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "checkout"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"addressId\": \"{{gCheckoutAddressId}}\",\n  \"paymentMethod\": \"cod\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "F02 Cart is emptied after checkout",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('no active cart items remain', function () { pm.expect(json.data.items.length).to.eql(0); pm.expect(json.data.summary.activeItemCount).to.eql(0); pm.expect(json.data.summary.totalAmount).to.eql(0); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/user/cart",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "cart"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Final read-only verification",
+   "item": [
+    {
+     "name": "G01 Seller product read - stock 5 -> 3",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const p = json.data || {};",
+         "check('stock is exactly 3 (was 5, 2 purchased)', function () { pm.expect(p.stock).to.eql(3); });",
+         "check('still active, viewCount still 1, prices unchanged, no specifications key on the seller shape', function () { pm.expect(p.status).to.eql('active'); pm.expect(p.viewCount).to.eql(1); pm.expect(p.actualPrice).to.eql(40000); pm.expect(p.discountPrice).to.eql(36000); pm.expect(p).to.not.have.property('specifications'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/{{e2eProductId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "{{e2eProductId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "G02 Customer reads the order",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const o = json.data || { items: [] };",
+         "check('order id, customer and seller', function () { pm.expect(o._id).to.eql(env('e2eOrderId')); pm.expect(o.customerId).to.eql(env('customerId')); pm.expect(o.sellerId).to.eql(env('sellerId')); });",
+         "check('item: E2E product, quantity 2, price 36000; totalAmount 72000', function () { pm.expect(o.items.length).to.eql(1); const it = o.items[0]; pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.productName).to.eql(\"Phase 22 E2E Washing Machine\"); pm.expect(it.quantity).to.eql(2); pm.expect(it.price).to.eql(36000); pm.expect(o.totalAmount).to.eql(72000); });",
+         "check('orderStatus pending, paymentMethod cod, paymentStatus pending', function () { pm.expect(o.orderStatus).to.eql('pending'); pm.expect(o.paymentMethod).to.eql('cod'); pm.expect(o.paymentStatus).to.eql('pending'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/user/orders/{{e2eOrderId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "orders",
+        "{{e2eOrderId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "G03 Customer order list - exactly one new order, newest first",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const orders = json.data || [];",
+         "check('order count is baseline + 1', function () { pm.expect(orders.length).to.eql(Number(env('baselineCustomerOrderCount')) + 1); });",
+         "check('the new order is first and appears exactly once', function () { pm.expect(orders[0]._id).to.eql(env('e2eOrderId')); pm.expect(orders.filter(function (o) { return o._id === env('e2eOrderId'); }).length).to.eql(1); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/user/orders",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "user",
+        "orders"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{userToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "G04 Seller reads the order",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const o = json.data || { items: [] };",
+         "check('seller sees the order: ids, item, total 72000, pending', function () { pm.expect(o._id).to.eql(env('e2eOrderId')); pm.expect(o.sellerId).to.eql(env('sellerId')); pm.expect(o.customerId).to.eql(env('customerId')); pm.expect(o.items.length).to.eql(1); const it = o.items[0]; pm.expect(it.productId).to.eql(env('e2eProductId')); pm.expect(it.productName).to.eql(\"Phase 22 E2E Washing Machine\"); pm.expect(it.quantity).to.eql(2); pm.expect(it.price).to.eql(36000); pm.expect(o.totalAmount).to.eql(72000); pm.expect(o.orderStatus).to.eql('pending'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/orders/{{e2eOrderId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "orders",
+        "{{e2eOrderId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "G05 Seller sales report (no filter) - the new order is the newest row",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const rows = (json.data && json.data.rows) || []; const row = rows.filter(function (r) { return r.orderId === env('e2eOrderId'); })[0] || { productDetails: [] };",
+         "check('the order row is present and is the newest row', function () { pm.expect(rows.length).to.be.at.least(1); pm.expect(rows[0].orderId).to.eql(env('e2eOrderId')); });",
+         "check('productDetails: E2E product, quantity 2, price 36000', function () { pm.expect(row.productDetails.length).to.eql(1); const d = row.productDetails[0]; pm.expect(d.productId).to.eql(env('e2eProductId')); pm.expect(d.productName).to.eql(\"Phase 22 E2E Washing Machine\"); pm.expect(d.quantity).to.eql(2); pm.expect(d.price).to.eql(36000); });",
+         "check('totalAmount 72000; paymentMode COD; paymentStatus pending; orderStatus pending; customerName', function () { pm.expect(row.totalAmount).to.eql(72000); pm.expect(row.paymentMode).to.eql('COD'); pm.expect(row.paymentStatus).to.eql('pending'); pm.expect(row.orderStatus).to.eql('pending'); pm.expect(row.customerName).to.eql(env('customerName')); });",
+         "check('report total increased by exactly 1', function () { pm.expect(json.data.pagination.total).to.eql(Number(env('baselineSalesTotal')) + 1); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/sales-report",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "sales-report"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "G06 Seller sales report filter=pending & paymentMode=cod - contains the order",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const rows = (json.data && json.data.rows) || [];",
+         "check('the order row is present', function () { pm.expect(rows.filter(function (r) { return r.orderId === env('e2eOrderId'); }).length).to.eql(1); });",
+         "check('every row is pending and COD', function () { rows.forEach(function (r) { pm.expect(r.orderStatus).to.eql('pending'); pm.expect(r.paymentMode).to.eql('COD'); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/sales-report?filter=pending&paymentMode=cod",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "sales-report"
+       ],
+       "query": [
+        {
+         "key": "filter",
+         "value": "pending"
+        },
+        {
+         "key": "paymentMode",
+         "value": "cod"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "G07 Seller dashboard accounting relative to the pre-creation baseline",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {}; const ps = d.productStatistics || {}; const cs = d.customerStatistics || {}; const rs = d.revenueStatistics || {}; const sa = d.stockAlerts || {}; const pv = d.productViewStatistics || {};",
+         "const b = JSON.parse(env('baselineOverview') || '{\"ps\":{},\"cs\":{},\"rs\":{},\"lowIds\":[],\"noIds\":[]}');",
+         "check('orders: totalOrders = baseline + 1', function () { pm.expect(cs.totalOrders).to.eql(b.cs.totalOrders + 1); });",
+         "check('customers: totalCustomers changes only if this customer had no earlier order with this seller', function () { pm.expect(cs.totalCustomers).to.eql(b.cs.totalCustomers + Number(env('expectedCustomerDelta'))); });",
+         "check('products: totalProducts + 1 and activeProducts + 1; inactiveProducts unchanged', function () { pm.expect(ps.totalProducts).to.eql(b.ps.totalProducts + 1); pm.expect(ps.activeProducts).to.eql(b.ps.activeProducts + 1); pm.expect(ps.inactiveProducts).to.eql(b.ps.inactiveProducts); });",
+         "check('stock buckets: lowStockProducts + 1 (the new product, stock 3); inStock and noStock unchanged', function () { pm.expect(ps.lowStockProducts).to.eql(b.ps.lowStockProducts + 1); pm.expect(ps.inStockProducts).to.eql(b.ps.inStockProducts); pm.expect(ps.noStockProducts).to.eql(b.ps.noStockProducts); });",
+         "check('stockAlerts.lowStock lists the E2E product exactly once with quantity 3; it was not there before', function () { const mineRows = sa.lowStock.filter(function (x) { return x.productId === env('e2eProductId'); }); pm.expect(mineRows.length).to.eql(1); pm.expect(mineRows[0].quantity).to.eql(3); pm.expect(mineRows[0].productName).to.eql(\"Phase 22 E2E Washing Machine\"); pm.expect(b.lowIds.indexOf(env('e2eProductId'))).to.eql(-1); });",
+         "check('stockAlerts: every earlier low-stock and no-stock entry is still listed; one new low-stock entry; no-stock list unchanged', function () { const low = sa.lowStock.map(function (x) { return x.productId; }); const no = sa.noStock.map(function (x) { return x.productId; }); b.lowIds.forEach(function (id) { pm.expect(low.indexOf(id), id).to.not.eql(-1); }); pm.expect(low.length).to.eql(b.lowIds.length + 1); pm.expect(no.slice().sort()).to.eql(b.noIds.slice().sort()); pm.expect(no.indexOf(env('e2eProductId'))).to.eql(-1); });",
+         "check('REVENUE UNCHANGED: totalRevenue and totalCompletedPayments equal the baseline (the payment is pending; nothing completes it)', function () { pm.expect(rs.totalRevenue).to.eql(b.rs.totalRevenue); pm.expect(rs.totalCompletedPayments).to.eql(b.rs.totalCompletedPayments); });",
+         "check('product views: totalViews = baseline + 1 (the one guest detail call)', function () { pm.expect(pv.totalViews).to.eql(b.views + 1); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "G08 Final - every pre-existing product unchanged; the E2E product is the only new one",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const mine = json.data || []; const base = JSON.parse(env('baselineFingerprints') || '{}');",
+         "check('product count is baseline + 1', function () { pm.expect(mine.length).to.eql(Number(env('baselineProductCount')) + 1); });",
+         "check('every product that existed before the run is present and unchanged (stock, prices, status, viewCount, path, updatedAt)', function () { Object.keys(base).forEach(function (id) { const p = mine.filter(function (x) { return x._id === id; })[0]; pm.expect(p, id).to.exist; pm.expect(H.fingerprint(p), p.name).to.eql(base[id]); }); });",
+         "check('the only new product is the E2E product: exactly one with that name, and it is the single id not in the baseline', function () { const fresh = mine.filter(function (p) { return !Object.prototype.hasOwnProperty.call(base, p._id); }); pm.expect(fresh.length).to.eql(1); pm.expect(fresh[0]._id).to.eql(env('e2eProductId')); pm.expect(fresh[0].name).to.eql(\"Phase 22 E2E Washing Machine\"); pm.expect(fresh[0].stock).to.eql(3); pm.expect(mine.filter(function (p) { return p.name === \"Phase 22 E2E Washing Machine\"; }).length).to.eql(1); });",
+         "['token', 'userToken', 'customerOtp', 'customerName', 'addressSnapshot'].forEach(function (k) { pm.environment.set(k, ''); });",
+         "if (!H.failed()) console.log('FINAL E2E COMPLETE. Do not rerun: the rerun guard (B02) will stop a second run.');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

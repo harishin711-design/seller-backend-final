@@ -1,0 +1,1959 @@
+{
+  "info": {
+    "_postman_id": "d6df6cab-5832-4759-8705-73780a489d6c",
+    "name": "Phase 21 \u2014 Stage 5 (public browse across primary + secondary paths, subcategoryId filter)",
+    "description": "Prepared by Claude for the user to run; not executed by Claude. READ-ONLY apart from the seller login: every other request is a GET. Creates, changes and deletes nothing.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "0 Setup & fixture discovery (read-only)",
+      "item": [
+        {
+          "name": "00 Seller login (only used for read-only setup checks)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const r = pm.response.json();",
+                  "pm.test('token received', function () { pm.expect(r.token).to.be.a('string'); });",
+                  "if (r.token) pm.environment.set('token', r.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/login",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "01 Discover Electronics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_electronicsId = list.find(function (d) { return d.name === \"Electronics\"; });",
+                  "pm.test(\"found Electronics\", function () { pm.expect(h_electronicsId).to.exist; });",
+                  "if (h_electronicsId) pm.environment.set(\"electronicsId\", h_electronicsId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/categories",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "02 Discover subcategories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_mobileSubId = list.find(function (d) { return d.name === \"Mobile & Accessories\"; });",
+                  "pm.test(\"found Mobile & Accessories\", function () { pm.expect(h_mobileSubId).to.exist; });",
+                  "if (h_mobileSubId) pm.environment.set(\"mobileSubId\", h_mobileSubId._id);",
+                  "const h_laptopsSubId = list.find(function (d) { return d.name === \"Laptops & Accessories\"; });",
+                  "pm.test(\"found Laptops & Accessories\", function () { pm.expect(h_laptopsSubId).to.exist; });",
+                  "if (h_laptopsSubId) pm.environment.set(\"laptopsSubId\", h_laptopsSubId._id);",
+                  "const h_camerasSubId = list.find(function (d) { return d.name === \"Cameras\"; });",
+                  "pm.test(\"found Cameras\", function () { pm.expect(h_camerasSubId).to.exist; });",
+                  "if (h_camerasSubId) pm.environment.set(\"camerasSubId\", h_camerasSubId._id);",
+                  "const h_wearablesSubId = list.find(function (d) { return d.name === \"Wearables\"; });",
+                  "pm.test(\"found Wearables\", function () { pm.expect(h_wearablesSubId).to.exist; });",
+                  "if (h_wearablesSubId) pm.environment.set(\"wearablesSubId\", h_wearablesSubId._id);",
+                  "const h_audioSubId = list.find(function (d) { return d.name === \"Audio\"; });",
+                  "pm.test(\"found Audio\", function () { pm.expect(h_audioSubId).to.exist; });",
+                  "if (h_audioSubId) pm.environment.set(\"audioSubId\", h_audioSubId._id);",
+                  "const h_tvSubId = list.find(function (d) { return d.name === \"TV & Home Entertainment\"; });",
+                  "pm.test(\"found TV & Home Entertainment\", function () { pm.expect(h_tvSubId).to.exist; });",
+                  "if (h_tvSubId) pm.environment.set(\"tvSubId\", h_tvSubId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subcategories?categoryId={{electronicsId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subcategories"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "03 Discover Wearables leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_smartWatchesLeafId = list.find(function (d) { return d.name === \"Smart Watches\"; });",
+                  "pm.test(\"found Smart Watches\", function () { pm.expect(h_smartWatchesLeafId).to.exist; });",
+                  "if (h_smartWatchesLeafId) pm.environment.set(\"smartWatchesLeafId\", h_smartWatchesLeafId._id);",
+                  "const h_healthTrackerLeafId = list.find(function (d) { return d.name === \"Health Tracker\"; });",
+                  "pm.test(\"found Health Tracker\", function () { pm.expect(h_healthTrackerLeafId).to.exist; });",
+                  "if (h_healthTrackerLeafId) pm.environment.set(\"healthTrackerLeafId\", h_healthTrackerLeafId._id);",
+                  "const h_neckBandsLeafId = list.find(function (d) { return d.name === \"Neck bands\"; });",
+                  "pm.test(\"found Neck bands\", function () { pm.expect(h_neckBandsLeafId).to.exist; });",
+                  "if (h_neckBandsLeafId) pm.environment.set(\"neckBandsLeafId\", h_neckBandsLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{wearablesSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{wearablesSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "04 Discover Audio leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_wirelessHeadPhoneLeafId = list.find(function (d) { return d.name === \"Wireless Head Phone\"; });",
+                  "pm.test(\"found Wireless Head Phone\", function () { pm.expect(h_wirelessHeadPhoneLeafId).to.exist; });",
+                  "if (h_wirelessHeadPhoneLeafId) pm.environment.set(\"wirelessHeadPhoneLeafId\", h_wirelessHeadPhoneLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{audioSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{audioSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "05 Discover Mobile & Accessories leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_mobilePhoneLeafId = list.find(function (d) { return d.name === \"Mobile Phone\"; });",
+                  "pm.test(\"found Mobile Phone\", function () { pm.expect(h_mobilePhoneLeafId).to.exist; });",
+                  "if (h_mobilePhoneLeafId) pm.environment.set(\"mobilePhoneLeafId\", h_mobilePhoneLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{mobileSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "06 Discover fixture products (exactly one each, all active, expected primary paths)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "function one(name, v, check) { const h = list.filter(function (p) { return p.name === name; }); pm.test('exactly one ' + name, function () { pm.expect(h.length).to.eql(1); });",
+                  "  if (h[0]) { pm.environment.set(v, h[0]._id); pm.test(name + ' active with expected primary path', function () { pm.expect(h[0].status).to.eql('active'); check(h[0]); }); } }",
+                  "one('Apple Watch Series 9 (Phase 21 S1)', 'watchProductId', function (p) { pm.expect(p.subcategoryId).to.eql(pm.environment.get('wearablesSubId')); pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('smartWatchesLeafId')); });",
+                  "one('iPhone 15 Plus (Phase 21 S1)', 'iphoneProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subSubCategory'); pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('mobilePhoneLeafId')); });",
+                  "one('ASUS Zenbook 14 OLED (Phase 21 S1)', 'laptopProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subcategory'); pm.expect(p.subcategoryId).to.eql(pm.environment.get('laptopsSubId')); pm.expect(p.subSubCategoryId).to.eql(null); });",
+                  "one('Canon EOS R50 (Phase 21 S1)', 'cameraProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subcategory'); pm.expect(p.subcategoryId).to.eql(pm.environment.get('camerasSubId')); pm.expect(p.subSubCategoryId).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/my",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "my"
+              ]
+            }
+          }
+        },
+        {
+          "name": "07 Smart Watch links \u2014 Health Tracker + Wireless Head Phone (leaf level)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const links = pm.response.json().data || [];",
+                  "pm.test('exactly 2 links', function () { pm.expect(links.length).to.eql(2); });",
+                  "const ht = links.find(function (l) { return l.subSubCategoryId && l.subSubCategoryId._id === pm.environment.get('healthTrackerLeafId'); });",
+                  "const wh = links.find(function (l) { return l.subSubCategoryId && l.subSubCategoryId._id === pm.environment.get('wirelessHeadPhoneLeafId'); });",
+                  "pm.test('Health Tracker link present', function () { pm.expect(ht).to.exist; });",
+                  "pm.test('Wireless Head Phone link present under Audio', function () { pm.expect(wh).to.exist; pm.expect(wh.subcategoryId._id).to.eql(pm.environment.get('audioSubId')); });",
+                  "if (ht) pm.environment.set('watchHealthLinkId', ht._id); if (wh) pm.environment.set('watchWirelessLinkId', wh._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "08 iPhone link \u2014 Mobile & Accessories (subcategory level)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const links = pm.response.json().data || [];",
+                  "pm.test('exactly 1 subcategory-level Mobile & Accessories link', function () { pm.expect(links.length).to.eql(1); pm.expect(links[0].categoryLevel).to.eql('subcategory'); pm.expect(links[0].subcategoryId._id).to.eql(pm.environment.get('mobileSubId')); pm.expect(links[0].subSubCategoryId).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "09 Ads \u2014 the Wireless Head Phone link has NO non-removed advertisement (Health Tracker link does)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const ads = pm.response.json().data || [];",
+                  "pm.test('no listed (active/paused) ad references the Wireless Head Phone link', function () { pm.expect(ads.filter(function (a) { return a.categoryLinkId === pm.environment.get('watchWirelessLinkId'); }).length).to.eql(0); });",
+                  "pm.test('contrast: the Health Tracker link does have a non-removed ad', function () { pm.expect(ads.filter(function (a) { return a.categoryLinkId === pm.environment.get('watchHealthLinkId'); }).length).to.be.above(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "description": "The seller list excludes removed ads, so zero matches means no active or paused advertisement uses that link."
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Primary discovery",
+      "item": [
+        {
+          "name": "A1 Primary leaf \u2014 subSubCategoryId=Smart Watches \u2192 Smart Watch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subSubCategoryId={{smartWatchesLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{smartWatchesLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A2 Primary leaf \u2014 subSubCategoryId=Mobile Phone \u2192 iPhone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('iphoneProductId appears exactly once', function () { pm.expect(times('iphoneProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: watchProductId, laptopProductId, cameraProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subSubCategoryId={{mobilePhoneLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{mobilePhoneLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A3 Primary root \u2014 categoryId=Electronics \u2192 all four, each once",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('iphoneProductId appears exactly once', function () { pm.expect(times('iphoneProductId')).to.eql(1); });",
+                  "pm.test('laptopProductId appears exactly once', function () { pm.expect(times('laptopProductId')).to.eql(1); });",
+                  "pm.test('cameraProductId appears exactly once', function () { pm.expect(times('cameraProductId')).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?categoryId={{electronicsId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Secondary discovery, link without ad, direct subcategory products",
+      "item": [
+        {
+          "name": "B1 Secondary leaf \u2014 subSubCategoryId=Health Tracker \u2192 Smart Watch (via link)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subSubCategoryId={{healthTrackerLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{healthTrackerLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C1 Secondary cross-subcategory leaf \u2014 subSubCategoryId=Wireless Head Phone \u2192 Smart Watch (LINK WITHOUT AD)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subSubCategoryId={{wirelessHeadPhoneLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{wirelessHeadPhoneLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Request 09 proved no active/paused advertisement uses this link \u2014 membership comes from the link alone."
+          }
+        },
+        {
+          "name": "C2 Secondary cross-subcategory \u2014 subcategoryId=Audio \u2192 Smart Watch (primary is Wearables)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{audioSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{audioSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "D1 subcategoryId=Mobile & Accessories \u2192 iPhone exactly once (primary leaf under it AND subcategory-level link)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('iphoneProductId appears exactly once', function () { pm.expect(times('iphoneProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: watchProductId, laptopProductId, cameraProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{mobileSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "E1 Direct subcategory-level product \u2014 subcategoryId=Laptops & Accessories \u2192 laptop",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('laptopProductId appears exactly once', function () { pm.expect(times('laptopProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: watchProductId, iphoneProductId, cameraProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });",
+                  "pm.test('laptop has no sub-subcategory', function () { const p = rows.find(function (x) { return x._id === pm.environment.get('laptopProductId'); }); pm.expect(p.categoryLevel).to.eql('subcategory'); pm.expect(p.subSubCategoryId).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{laptopsSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "E2 Direct subcategory-level product \u2014 subcategoryId=Cameras \u2192 camera",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('cameraProductId appears exactly once', function () { pm.expect(times('cameraProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: watchProductId, iphoneProductId, laptopProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{camerasSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{camerasSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Deduplication & single-path matching",
+      "item": [
+        {
+          "name": "F1 subcategoryId=Wearables \u2192 Smart Watch exactly once (primary + Health Tracker link both match)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{wearablesSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{wearablesSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "F2 categoryId + subcategoryId=Audio \u2192 Smart Watch (one link satisfies both fields)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?categoryId={{electronicsId}}&subcategoryId={{audioSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{audioSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "F3 subcategoryId=Wearables + subSubCategoryId=Health Tracker \u2192 Smart Watch (same link)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{wearablesSubId}}&subSubCategoryId={{healthTrackerLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{wearablesSubId}}"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{healthTrackerLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "F4 subcategoryId=Audio + subSubCategoryId=Health Tracker \u2192 nothing (fields must match ONE path)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('other fixture products absent: watchProductId, iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{audioSubId}}&subSubCategoryId={{healthTrackerLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{audioSubId}}"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{healthTrackerLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "F5 subSubCategoryId=Neck bands (no primary, no link) \u2192 no fixture products",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('other fixture products absent: watchProductId, iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subSubCategoryId={{neckBandsLeafId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{neckBandsLeafId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "F6 subcategoryId=TV & Home Entertainment (empty subcategory) \u2192 no fixture products",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('other fixture products absent: watchProductId, iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{tvSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{tvSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Sort modes & existing filters",
+      "item": [
+        {
+          "name": "T1 subcategoryId=Audio + sort=discountDesc (aggregation path) \u2192 Smart Watch once",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{audioSubId}}&sort=discountDesc",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{audioSubId}}"
+                },
+                {
+                  "key": "sort",
+                  "value": "discountDesc"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T2 subcategoryId=Mobile & Accessories + sort=viewCountDesc \u2192 iPhone once",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('iphoneProductId appears exactly once', function () { pm.expect(times('iphoneProductId')).to.eql(1); });",
+                  "pm.test('other fixture products absent: watchProductId, laptopProductId, cameraProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{mobileSubId}}&sort=viewCountDesc",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}"
+                },
+                {
+                  "key": "sort",
+                  "value": "viewCountDesc"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T3 categoryId + sort=discountDesc (aggregation path) \u2192 all four, each once",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('iphoneProductId appears exactly once', function () { pm.expect(times('iphoneProductId')).to.eql(1); });",
+                  "pm.test('laptopProductId appears exactly once', function () { pm.expect(times('laptopProductId')).to.eql(1); });",
+                  "pm.test('cameraProductId appears exactly once', function () { pm.expect(times('cameraProductId')).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?categoryId={{electronicsId}}&sort=discountDesc",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                },
+                {
+                  "key": "sort",
+                  "value": "discountDesc"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T4 Regression \u2014 sort=viewCountDesc only (no category scope) \u2192 all four, sorted by viewCount desc",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('watchProductId appears exactly once', function () { pm.expect(times('watchProductId')).to.eql(1); });",
+                  "pm.test('iphoneProductId appears exactly once', function () { pm.expect(times('iphoneProductId')).to.eql(1); });",
+                  "pm.test('laptopProductId appears exactly once', function () { pm.expect(times('laptopProductId')).to.eql(1); });",
+                  "pm.test('cameraProductId appears exactly once', function () { pm.expect(times('cameraProductId')).to.eql(1); });",
+                  "pm.test('viewCount is non-increasing', function () { for (let i = 1; i < rows.length; i++) { pm.expect(rows[i - 1].viewCount).to.be.at.least(rows[i].viewCount); } });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?sort=viewCountDesc",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "viewCountDesc"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T5 Regression \u2014 hasDiscount=true + subcategoryId=Mobile & Accessories \u2192 only real discounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('response shape { success, message, data[] }', function () { pm.expect(body.success).to.eql(true); pm.expect(body.message).to.eql('Products fetched successfully'); pm.expect(body.data).to.be.an('array'); });",
+                  "const rows = body.data || [];",
+                  "function times(v) { return rows.filter(function (p) { return p._id === pm.environment.get(v); }).length; }",
+                  "pm.test('every row is an active Product (not a link object)', function () { rows.forEach(function (p) { pm.expect(p.status).to.eql('active'); pm.expect(p.name).to.be.a('string'); pm.expect(p).to.have.property('actualPrice'); pm.expect(p).to.not.have.property('productId'); }); });",
+                  "pm.test('no product id appears more than once', function () { const ids = rows.map(function (p) { return p._id; }); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                  "pm.test('other fixture products absent: watchProductId, iphoneProductId, laptopProductId, cameraProductId', function () { pm.expect(times('watchProductId')).to.eql(0); pm.expect(times('iphoneProductId')).to.eql(0); pm.expect(times('laptopProductId')).to.eql(0); pm.expect(times('cameraProductId')).to.eql(0); });",
+                  "pm.test('every row has discountPrice < actualPrice', function () { rows.forEach(function (p) { pm.expect(p.discountPrice).to.be.a('number'); pm.expect(p.discountPrice).to.be.below(p.actualPrice); }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?hasDiscount=true&subcategoryId={{mobileSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "hasDiscount",
+                  "value": "true"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "The fixture iPhone has no discount price, so it must not appear; the discount $expr and the category $or coexist."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 Invalid / nonexistent filters",
+      "item": [
+        {
+          "name": "H1 No filters at all (400, updated message)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Please provide at least one of: subSubCategoryId, subcategoryId, categoryId, hasDiscount, sort\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H2 Malformed subcategoryId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid subcategoryId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId=not-an-id",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "not-an-id"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H3 Malformed categoryId (400, existing message)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid categoryId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?categoryId=not-an-id",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "not-an-id"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H4 Malformed subSubCategoryId (400, existing message)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid subSubCategoryId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subSubCategoryId=not-an-id",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subSubCategoryId",
+                  "value": "not-an-id"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H5 Valid categoryId + malformed subcategoryId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid subcategoryId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?categoryId={{electronicsId}}&subcategoryId=xyz",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "xyz"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H6 Nonexistent subcategoryId (200, empty \u2014 existing list convention)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const b = pm.response.json();",
+                  "pm.test('success with an empty array', function () { pm.expect(b.success).to.eql(true); pm.expect(b.data).to.be.an('array'); pm.expect(b.data.length).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{nonexistentObjectId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{nonexistentObjectId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H7 Nonexistent categoryId (200, empty)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const b = pm.response.json();",
+                  "pm.test('success with an empty array', function () { pm.expect(b.success).to.eql(true); pm.expect(b.data).to.be.an('array'); pm.expect(b.data.length).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?categoryId={{nonexistentObjectId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{nonexistentObjectId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H8 Nonexistent subSubCategoryId (200, empty)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const b = pm.response.json();",
+                  "pm.test('success with an empty array', function () { pm.expect(b.success).to.eql(true); pm.expect(b.data).to.be.an('array'); pm.expect(b.data.length).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subSubCategoryId={{nonexistentObjectId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{nonexistentObjectId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H9 Nonexistent subcategoryId + sort=discountDesc (200, empty, aggregation path)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const b = pm.response.json();",
+                  "pm.test('success with an empty array', function () { pm.expect(b.success).to.eql(true); pm.expect(b.data).to.be.an('array'); pm.expect(b.data.length).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?subcategoryId={{nonexistentObjectId}}&sort=discountDesc",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{nonexistentObjectId}}"
+                },
+                {
+                  "key": "sort",
+                  "value": "discountDesc"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 Regression & final state",
+      "item": [
+        {
+          "name": "I1 Regression \u2014 keyword search still works (q=Zenbook)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = pm.response.json().data || [];",
+                  "pm.test('laptop found by search', function () { pm.expect(rows.some(function (p) { return p._id === pm.environment.get('laptopProductId'); })).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/search?q=Zenbook",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "Zenbook"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "I2 Final \u2014 fixture links untouched (Smart Watch still has 2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('2 links', function () { pm.expect((pm.response.json().data || []).length).to.eql(2); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "I3 Final \u2014 iPhone link untouched (still 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('1 link', function () { pm.expect((pm.response.json().data || []).length).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

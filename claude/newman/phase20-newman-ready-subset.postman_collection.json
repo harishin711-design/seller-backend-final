@@ -1,0 +1,197 @@
+{
+  "info": {
+    "_postman_id": "a1e20000-ready-0000-subset-000000000001",
+    "name": "Phase 20 — Newman READY Subset (Auto-Prepared)",
+    "description": "AUTO-GENERATED — prepared by Claude for the user's explicit review/execution, not executed by Claude. Contains ONLY the Phase 20 requests classified READY (self-contained or satisfiable using only the existing 'Get a fresh token' prerequisite) as of 2026-09-28, plus that one prerequisite login request. Every request here is copied verbatim (URL, body, auth, test script) from the live Postman collection 'My Collection' (id d8e40cbb-72b6-4dd6-a902-1e93ffdb7e1c) — nothing was invented or altered. All BLOCKED and SKIP Phase 20 requests are deliberately excluded from this file so Newman cannot reach them by accident. The live Postman collection itself was not modified to produce this file.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "0 — Get a fresh token (prerequisite, not a Phase 20 request)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": { "raw": "http://localhost:5000/api/seller/login", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "login"] },
+        "auth": { "type": "noauth" },
+        "description": "Copied from the live collection's 'Login to get a token' folder. Issues a seller JWT only — no business-data side effects. Populates {{token}} in-memory for this Newman run via its test script. The credential comes from {{sellerLoginEmail}} / {{sellerLoginPassword}} in the environment file, both left blank by Claude — fill them in yourself with the same demo seller email/password already stored in the live 'Get a fresh token' request (Claude read that request but did not copy the credential into this file)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+              "const response = pm.response.json();",
+              "if (response.token) { pm.environment.set('token', response.token); console.log('Token saved successfully!'); }",
+              "pm.test('Token received', function () { pm.expect(response.token).to.be.a('string'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 — Create Advertisement — Missing Token",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+            { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+            { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+            { "key": "productId", "value": "{{productId}}", "type": "text" },
+            { "key": "adType", "value": "weekend_sale", "type": "text" },
+            { "key": "description", "value": "Valid test description.", "type": "text" },
+            { "key": "media", "type": "file", "src": [] }
+          ]
+        },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "auth": { "type": "noauth" },
+        "description": "Copied verbatim from Phase 20 → 05 – Authentication & Ownership. Expects 401 — protect rejects before multer/validation."
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+          "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "05 — Create Advertisement — Malformed Token",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+            { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+            { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+            { "key": "productId", "value": "{{productId}}", "type": "text" },
+            { "key": "adType", "value": "weekend_sale", "type": "text" },
+            { "key": "description", "value": "Valid test description.", "type": "text" },
+            { "key": "media", "type": "file", "src": [] }
+          ]
+        },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "this-is-not-a-valid-jwt", "type": "string" } ] },
+        "description": "Copied verbatim from Phase 20 → 05 – Authentication & Ownership. Expects 401 — a syntactically invalid Bearer token is rejected by JWT verification. No real credential involved."
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+          "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "05 — List Advertisements — Missing Token",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "auth": { "type": "noauth" },
+        "description": "Copied verbatim from Phase 20 → 05 – Authentication & Ownership. Expects 401."
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+          "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "02 — List Advertisements — Happy Path",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim from Phase 20 → 02 – List Advertisements. Uses inherited bearer {{token}} — requires the prerequisite login item above to run first. A 200 with an empty array is a valid outcome (no advertisement has been created yet in this environment)."
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+          "pm.test('Response has success true and data is an array', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(true); pm.expect(json.data).to.be.an('array'); });",
+          "pm.test('No returned advertisement has status removed', function () { var json = pm.response.json(); (json.data || []).forEach(function (ad) { pm.expect(ad.status).to.not.eql('removed'); }); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "03 — Update Status — Invalid Advertisement Id",
+      "request": {
+        "method": "PUT",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"paused\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/not-a-valid-objectid/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "not-a-valid-objectid", "status"] },
+        "description": "Copied verbatim from Phase 20 → 03 – Pause & Resume. Uses a literal malformed id in the URL (not a variable) — requires only the prerequisite login item above. Expects 400."
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+          "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "03 — Update Status — Nonexistent Advertisement",
+      "request": {
+        "method": "PUT",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"paused\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{nonexistentObjectId}}/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{nonexistentObjectId}}", "status"] },
+        "description": "Copied verbatim from Phase 20 → 03 – Pause & Resume. {{nonexistentObjectId}} is already populated (000000000000000000000000) — well-formed but guaranteed not to exist. Expects 404."
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+          "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "04 — Remove Advertisement — Invalid Id",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/not-a-valid-objectid", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "not-a-valid-objectid"] },
+        "description": "Copied verbatim from Phase 20 → 04 – Remove Advertisement. Uses a literal malformed id in the URL (not a variable) — requires only the prerequisite login item above. Expects 400."
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+          "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "04 — Remove Advertisement — Nonexistent Advertisement",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{nonexistentObjectId}}", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{nonexistentObjectId}}"] },
+        "description": "Copied verbatim from Phase 20 → 04 – Remove Advertisement. {{nonexistentObjectId}} is already populated (000000000000000000000000). Expects 404."
+      },
+      "event": [
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+          "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+        ] } }
+      ]
+    }
+  ]
+}

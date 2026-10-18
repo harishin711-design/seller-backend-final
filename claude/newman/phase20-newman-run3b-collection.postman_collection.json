@@ -1,0 +1,215 @@
+{
+  "info": {
+    "_postman_id": "d4e30000-run3b-0000-subset-000000000007",
+    "name": "Phase 20 — Newman Run 3B (Auto-Prepared, Corrected Hierarchy Mismatch Tests ONLY)",
+    "description": "AUTO-GENERATED — prepared by Claude for the user's explicit review, NOT executed. Contains exactly 2 Phase 20 target tests: Create Advertisement — Subcategory Hierarchy Mismatch (corrected) and Create Advertisement — SubSubcategory Hierarchy Mismatch (corrected). Items 10 (original), 11, 12, 13 already passed in Run 3 and are deliberately NOT repeated here. Item 09 (original) is replaced entirely by item 05 below; the flawed product-inference discovery logic from Run 3's item 02 is not reused anywhere in this collection. The alternate ('mismatched') category/subcategory/sub-subcategory chain is discovered independently and safely: item 01 reads the ORIGINAL product's own stored hierarchy fields directly (never inferred from a separate endpoint), and items 02-04 use postman.setNextRequest() to probe real categories/subcategories read-only, in sequence, until one with a genuine, provable, full-depth alternate chain is found -- never assuming the first candidate has depth, and never silently skipping the two target tests. If no alternate full-depth chain exists anywhere in the live category tree, the run fails loudly at the probing step with an explicit thrown assertion rather than skipping or fabricating data. No product is created or modified anywhere in this collection. Reuses the existing on-disk PNG (uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png) as a read-only multipart source for both negative tests, both of which are rejected by the controller before advertisement creation and are cleaned up server-side (cleanupUploadedFile(req.file), reverified unchanged against the live controller source during diagnosis).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [ { "key": "token", "value": "{{token}}", "type": "string" } ]
+  },
+  "item": [
+    {
+      "name": "00 — Get a fresh token (prerequisite)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/login", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "login"] },
+        "auth": { "type": "noauth" },
+        "description": "Unchanged pattern from Run 1/2/3. Issues a seller JWT only — no business-data side effects."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const response = pm.response.json();",
+        "if (response.token) { pm.environment.set('token', response.token); console.log('Token saved successfully!'); }",
+        "pm.test('Token received', function () { pm.expect(response.token).to.be.a('string'); });"
+      ] } } ]
+    },
+    {
+      "name": "01 — Reconfirm original hierarchy and reuse the original Seller-A product",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/products/my", "host": ["localhost"], "port": "5000", "path": ["api", "products", "my"] },
+        "description": "Read-only. Finds an existing Seller-A product whose OWN stored categoryId/subcategoryId equal the known Fashion/Men ids, and captures originalSubSubCategoryId and originalProductId DIRECTLY FROM THAT PRODUCT'S OWN FIELDS — not from a separate discovery endpoint — so the original hierarchy used by both target tests is guaranteed self-consistent by construction. No product is created or modified. Does not select or reference any 'mismatched' product at all — the flaw in Run 3's item 02 (inferring a mismatch from any differing product field) is not reused here."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const list = json.data || [];",
+        "const origCat = pm.environment.get('categoryId');",
+        "const origSub = pm.environment.get('subcategoryId');",
+        "pm.environment.set('originalCategoryId', origCat);",
+        "pm.environment.set('originalSubcategoryId', origSub);",
+        "const match = list.find(p => p.categoryId === origCat && p.subcategoryId === origSub && p.subSubCategoryId);",
+        "pm.test('an existing Seller-A product under the original Fashion/Men hierarchy exists', function () { pm.expect(match).to.exist; });",
+        "if (match) {",
+        "  pm.environment.set('originalProductId', match._id);",
+        "  pm.environment.set('originalSubSubCategoryId', match.subSubCategoryId);",
+        "  console.log('Reusing original product ' + match._id + ' under confirmed hierarchy.');",
+        "}"
+      ] } } ]
+    },
+    {
+      "name": "02 — Get all categories (start of alternate-hierarchy discovery)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/categories", "host": ["localhost"], "port": "5000", "path": ["api", "categories"] },
+        "description": "Read-only, public. Captures every category except the original (Fashion) as an ordered candidate list, then hands off to item 03 to probe each candidate in turn for real depth. Runs exactly once."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const all = json.data || [];",
+        "const originalCategoryId = pm.environment.get('originalCategoryId');",
+        "const candidates = all.filter(c => c._id !== originalCategoryId);",
+        "pm.test('at least one alternate category exists', function () { pm.expect(candidates.length).to.be.greaterThan(0); });",
+        "pm.environment.set('candidateCategories', JSON.stringify(candidates));",
+        "pm.environment.set('categoryIndex', '0');",
+        "pm.environment.set('hierarchyDiscoveryStatus', 'pending');",
+        "if (candidates.length > 0) {",
+        "  pm.environment.set('mismatchedCategoryId', candidates[0]._id);",
+        "  console.log('Probing candidate category 0/' + candidates.length + ': ' + candidates[0]._id);",
+        "  postman.setNextRequest('03 — Probe subcategory depth for candidate category');",
+        "} else {",
+        "  postman.setNextRequest(null);",
+        "}"
+      ] } } ]
+    },
+    {
+      "name": "03 — Probe subcategory depth for candidate category",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/subcategories?categoryId={{mismatchedCategoryId}}", "host": ["localhost"], "port": "5000", "path": ["api", "subcategories"], "query": [ { "key": "categoryId", "value": "{{mismatchedCategoryId}}" } ] },
+        "description": "Read-only, public, server-side filtered (Subcategory.find({category: categoryId})) — so anything this returns is PROVEN to belong to mismatchedCategoryId, not inferred. If the current candidate category has at least one subcategory, proceeds to probe sub-subcategory depth (item 04). If it has none, safely advances to the next candidate category (loops back to itself) rather than assuming depth or skipping the target tests. May execute more than once across a Run 3B execution if earlier candidates lack depth — this is expected, safe, read-only behavior, not an error."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const subs = json.data || [];",
+        "",
+        "function advanceToNextCategory(reasonNote) {",
+        "  const candidates = JSON.parse(pm.environment.get('candidateCategories') || '[]');",
+        "  let idx = parseInt(pm.environment.get('categoryIndex') || '0', 10) + 1;",
+        "  if (idx >= candidates.length) {",
+        "    pm.environment.set('hierarchyDiscoveryStatus', 'exhausted');",
+        "    pm.test('a real alternate category with at least one subcategory exists among all ' + candidates.length + ' candidates', function () {",
+        "      throw new Error('No alternate category with any subcategory was found. ' + reasonNote + ' Cannot safely construct the corrected Subcategory Hierarchy Mismatch test. Stopping rather than fabricating or skipping.');",
+        "    });",
+        "    postman.setNextRequest(null);",
+        "    return;",
+        "  }",
+        "  pm.environment.set('categoryIndex', String(idx));",
+        "  pm.environment.set('mismatchedCategoryId', candidates[idx]._id);",
+        "  console.log('Advancing to candidate category ' + idx + '/' + candidates.length + ': ' + candidates[idx]._id);",
+        "  postman.setNextRequest('03 — Probe subcategory depth for candidate category');",
+        "}",
+        "",
+        "if (subs.length > 0) {",
+        "  pm.environment.set('candidateSubcategories', JSON.stringify(subs));",
+        "  pm.environment.set('subcategoryIndex', '0');",
+        "  pm.environment.set('mismatchedSubcategoryId', subs[0]._id);",
+        "  console.log('Candidate category has ' + subs.length + ' subcategories. Probing subcategory 0 for sub-subcategory depth.');",
+        "  postman.setNextRequest('04 — Probe sub-subcategory depth for candidate subcategory');",
+        "} else {",
+        "  advanceToNextCategory('This candidate category had zero subcategories.');",
+        "}"
+      ] } } ]
+    },
+    {
+      "name": "04 — Probe sub-subcategory depth for candidate subcategory",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{mismatchedSubcategoryId}}", "host": ["localhost"], "port": "5000", "path": ["api", "subsubcategories"], "query": [ { "key": "subcategoryId", "value": "{{mismatchedSubcategoryId}}" } ] },
+        "description": "Read-only, public, server-side filtered (SubSubcategory.find({subcategory: subcategoryId})) — anything returned is PROVEN to belong to mismatchedSubcategoryId. On success, both target tests (05, 06) are unblocked with a fully proven, real, different hierarchy. On failure (this subcategory has no sub-subcategory), tries the next subcategory under the same candidate category; if all of that category's subcategories are exhausted, advances to the next candidate category via item 03. Never assumes depth, never skips the target tests — either finds a real chain or fails loudly with an explicit assertion."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const subsubs = json.data || [];",
+        "",
+        "function advanceToNextCategory(reasonNote) {",
+        "  const candidates = JSON.parse(pm.environment.get('candidateCategories') || '[]');",
+        "  let cIdx = parseInt(pm.environment.get('categoryIndex') || '0', 10) + 1;",
+        "  if (cIdx >= candidates.length) {",
+        "    pm.environment.set('hierarchyDiscoveryStatus', 'exhausted');",
+        "    pm.test('a real alternate category->subcategory->sub-subcategory chain exists among all ' + candidates.length + ' candidates', function () {",
+        "      throw new Error('No alternate category with a subcategory that itself has a sub-subcategory was found. ' + reasonNote + ' Cannot safely construct the corrected SubSubcategory Hierarchy Mismatch test. Stopping rather than fabricating or skipping.');",
+        "    });",
+        "    postman.setNextRequest(null);",
+        "    return;",
+        "  }",
+        "  pm.environment.set('categoryIndex', String(cIdx));",
+        "  pm.environment.set('mismatchedCategoryId', candidates[cIdx]._id);",
+        "  console.log('Exhausted subcategories of previous candidate. Advancing to candidate category ' + cIdx + '/' + candidates.length + ': ' + candidates[cIdx]._id);",
+        "  postman.setNextRequest('03 — Probe subcategory depth for candidate category');",
+        "}",
+        "",
+        "if (subsubs.length > 0) {",
+        "  pm.environment.set('mismatchedSubSubCategoryId', subsubs[0]._id);",
+        "  pm.environment.set('hierarchyDiscoveryStatus', 'found');",
+        "  console.log('Found a real, proven, full-depth alternate hierarchy: category=' + pm.environment.get('mismatchedCategoryId') + ' subcategory=' + pm.environment.get('mismatchedSubcategoryId') + ' subsubcategory=' + subsubs[0]._id);",
+        "  postman.setNextRequest('05 — Create Advertisement — Subcategory Hierarchy Mismatch (corrected)');",
+        "} else {",
+        "  const subs = JSON.parse(pm.environment.get('candidateSubcategories') || '[]');",
+        "  let sIdx = parseInt(pm.environment.get('subcategoryIndex') || '0', 10) + 1;",
+        "  if (sIdx < subs.length) {",
+        "    pm.environment.set('subcategoryIndex', String(sIdx));",
+        "    pm.environment.set('mismatchedSubcategoryId', subs[sIdx]._id);",
+        "    console.log('This subcategory had no sub-subcategory. Trying next subcategory ' + sIdx + '/' + subs.length + ' of the same candidate category.');",
+        "    postman.setNextRequest('04 — Probe sub-subcategory depth for candidate subcategory');",
+        "  } else {",
+        "    advanceToNextCategory('All subcategories of the current candidate category lacked any sub-subcategory.');",
+        "  }",
+        "}"
+      ] } } ]
+    },
+    {
+      "name": "05 — Create Advertisement — Subcategory Hierarchy Mismatch (corrected)",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{originalCategoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{mismatchedSubcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{originalSubSubCategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{originalProductId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Corrected test description for genuine subcategory hierarchy mismatch (Run 3B).", "type": "text" },
+          { "key": "media", "type": "file", "src": ["uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "TARGET TEST 1 of 2. Submits the real, original, correct categoryId (Fashion) together with a subcategoryId that item 03/04's discovery PROVED (via the server-side-filtered /api/subcategories?categoryId= endpoint) belongs to a genuinely different category. subSubCategoryId and productId are the original, correct, self-consistent values from item 01. Expected: 400 at the controller's Subcategory.findOne({_id, category}) check, before the product is ever looked up. This request always runs unless item 03/04 could not find any real alternate hierarchy at all, in which case the run already failed loudly and stopped before reaching this item — it is never silently skipped."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+        "const json = pm.response.json();",
+        "pm.test('success is false', function () { pm.expect(json.success).to.eql(false); });",
+        "pm.test('message is the specific subcategory/category hierarchy error (not an unrelated validation)', function () { pm.expect(json.message).to.eql('This subcategory does not belong to the selected category'); });"
+      ] } } ]
+    },
+    {
+      "name": "06 — Create Advertisement — SubSubcategory Hierarchy Mismatch (corrected)",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{originalCategoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{originalSubcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{mismatchedSubSubCategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{originalProductId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Corrected test description for genuine sub-subcategory hierarchy mismatch (Run 3B).", "type": "text" },
+          { "key": "media", "type": "file", "src": ["uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "TARGET TEST 2 of 2. Submits the real, original, correct categoryId AND subcategoryId (Fashion/Men) together with a subSubCategoryId that item 04's discovery PROVED (via the server-side-filtered /api/subsubcategories?subcategoryId= endpoint) is a REAL, EXISTING document whose true parent subcategory is the discovered alternate subcategory, not Men. This is a genuine parent/child mismatch, unlike original Run 3 item 10 which only proved rejection of a nonexistent id. productId is the original, correct value. Expected: 400 at the controller's SubSubcategory.findOne({_id, subcategory, category}) check. Always reached unless discovery already failed loudly and stopped the run first."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+        "const json = pm.response.json();",
+        "pm.test('success is false', function () { pm.expect(json.success).to.eql(false); });",
+        "pm.test('message is the specific sub-subcategory/subcategory hierarchy error (not a nonexistent-id or unrelated validation)', function () { pm.expect(json.message).to.eql('This sub-subcategory does not belong to the selected subcategory'); });"
+      ] } } ]
+    }
+  ]
+}

@@ -1,0 +1,366 @@
+{
+  "info": {
+    "_postman_id": "a1e20000-run3-0000-subset-000000000005",
+    "name": "Phase 20 — Newman Run 3 (Auto-Prepared, Hierarchy/Product Mismatch + Missing-Token Fixes)",
+    "description": "AUTO-GENERATED — prepared by Claude for the user's explicit review, NOT executed by Claude. Covers exactly 5 target Phase 20 tests: Create Advertisement — Subcategory Hierarchy Mismatch, Create Advertisement — SubSubcategory Hierarchy Mismatch, Create Advertisement — Product Category Mismatch, Update Status — Missing Token, Remove Advertisement — Missing Token. Every Phase-20 item's URL/body/auth/test-script is copied verbatim from the live Postman collection (id d8e40cbb-72b6-4dd6-a902-1e93ffdb7e1c), except Product Category Mismatch, whose body already contains a literal placeholder string in the live collection (not a variable) and is necessarily rewritten here to use real, clearly-separated original*/mismatched* variables per explicit instruction. The live Postman collection is not modified. No existing product or advertisement is modified or removed. Reuses the existing on-disk PNG (uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png) as a read-only multipart source for the 3 create-advertisement negative tests, which all fail validation and are all expected to be cleaned up server-side (advertisementController.js calls cleanupUploadedFile(req.file) on every rejection branch — reverified against the live file immediately before writing this collection, unchanged since prior verification).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [ { "key": "token", "value": "{{token}}", "type": "string" } ]
+  },
+  "item": [
+    {
+      "name": "00 — Get a fresh token (prerequisite)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/login", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "login"] },
+        "auth": { "type": "noauth" },
+        "description": "Unchanged pattern from Run 1/2. Issues a seller JWT only — no business-data side effects. Credentials come from the local environment file only (not written here)."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const response = pm.response.json();",
+        "if (response.token) { pm.environment.set('token', response.token); console.log('Token saved successfully!'); }",
+        "pm.test('Token received', function () { pm.expect(response.token).to.be.a('string'); });"
+      ] } } ]
+    },
+    {
+      "name": "01 — Capture subsubcategoryId under Men (if not already known)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/subsubcategories?subcategoryId=6a508402119f4a84af9465e2", "host": ["localhost"], "port": "5000", "path": ["api", "subsubcategories"], "query": [ { "key": "subcategoryId", "value": "6a508402119f4a84af9465e2" } ] },
+        "description": "Copied verbatim (public, read-only, 'Get SubSubcategories under Men'). Fills {{subsubcategoryId}} and its explicit alias {{originalSubSubCategoryId}} only if not already set. Re-verifying Fashion/Men themselves was skipped here (minimum-necessary — Run 2 already proved that chain live)."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const list = json.data || [];",
+        "pm.test('at least one sub-subcategory exists under Men', function () { pm.expect(list.length).to.be.greaterThan(0); });",
+        "const existing = pm.environment.get('subsubcategoryId');",
+        "if (!existing && list.length > 0) {",
+        "  pm.environment.set('subsubcategoryId', list[0]._id);",
+        "  console.log('Captured subsubcategoryId: ' + list[0]._id);",
+        "}",
+        "pm.environment.set('originalSubSubCategoryId', pm.environment.get('subsubcategoryId'));",
+        "pm.environment.set('originalCategoryId', pm.environment.get('categoryId'));",
+        "pm.environment.set('originalSubcategoryId', pm.environment.get('subcategoryId'));"
+      ] } } ]
+    },
+    {
+      "name": "02 — Discover existing Seller-A products (original + candidate mismatched)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/products/my", "host": ["localhost"], "port": "5000", "path": ["api", "products", "my"] },
+        "description": "Copied verbatim ('Regression — Inventory Phase 1 (Product CRUD)'). Does two independent things in its test script: (1) looks for a product matching the Fashion/Men/[captured subsubcategory] chain and, if found, reuses it as the ORIGINAL product (productId + originalProductId) — this will almost certainly find the product Run 2 created; (2) separately scans the SAME response for any product whose stored hierarchy differs from that chain, and if one already exists, reuses it directly as the MISMATCHED product (mismatchedProductId + its hierarchy) so no second product needs to be created at all. Only sets productSource/mismatchedProductSource markers — no writes to the database."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+        "const json = pm.response.json();",
+        "const list = json.data || [];",
+        "const origCat = pm.environment.get('categoryId');",
+        "const origSub = pm.environment.get('subcategoryId');",
+        "const origSubSub = pm.environment.get('subsubcategoryId');",
+        "",
+        "const origMatch = list.find(p => p.categoryId === origCat && p.subcategoryId === origSub && p.subSubCategoryId === origSubSub);",
+        "if (origMatch) {",
+        "  pm.environment.set('productId', origMatch._id);",
+        "  pm.environment.set('originalProductId', origMatch._id);",
+        "  pm.environment.set('productSource', 'discovered');",
+        "  console.log('Reusing existing original-chain product: ' + origMatch._id);",
+        "} else {",
+        "  pm.environment.set('productSource', 'none');",
+        "  console.log('No existing original-chain product found — will create one.');",
+        "}",
+        "",
+        "const mismatchMatch = list.find(p => !(p.categoryId === origCat && p.subcategoryId === origSub && p.subSubCategoryId === origSubSub));",
+        "if (mismatchMatch) {",
+        "  pm.environment.set('mismatchedProductId', mismatchMatch._id);",
+        "  pm.environment.set('mismatchedCategoryId', mismatchMatch.categoryId);",
+        "  pm.environment.set('mismatchedSubcategoryId', mismatchMatch.subcategoryId);",
+        "  pm.environment.set('mismatchedSubSubCategoryId', mismatchMatch.subSubCategoryId);",
+        "  pm.environment.set('mismatchedProductSource', 'discovered');",
+        "  console.log('Reusing existing different-hierarchy product as the mismatch product: ' + mismatchMatch._id);",
+        "} else {",
+        "  pm.environment.set('mismatchedProductSource', 'none');",
+        "  console.log('No existing different-hierarchy product found — will discover a category and create one.');",
+        "}"
+      ] } } ]
+    },
+    {
+      "name": "03 — Create Product — Happy Path (original chain, only if none was found)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"productName\": \"Men Formal Shirt\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"subcategoryId\": \"{{subcategoryId}}\",\n  \"subsubcategoryId\": \"{{subsubcategoryId}}\",\n  \"size\": \"M\",\n  \"quantity\": 10,\n  \"color\": \"Black\",\n  \"brand\": \"Peter England\",\n  \"actualPrice\": 1499,\n  \"discountPrice\": 1199,\n  \"returnStatus\": \"Returnable (Within 7 days)\",\n  \"description\": \"Men formal shirt\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/products", "host": ["localhost"], "port": "5000", "path": ["api", "products"] },
+        "description": "Copied verbatim ('Create Product — Happy Path'), body unchanged. SIDE EFFECT (conditional): creates one new real Product under the original Fashion/Men chain, ONLY if item 02's discovery found none. Skipped via pre-request guard otherwise."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (pm.environment.get('productSource') === 'discovered') {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') {",
+          "    console.log('Skipping — an existing original-chain product was already found.');",
+          "    pm.execution.skipRequest();",
+          "  } else {",
+          "    console.log('WARNING: pm.execution.skipRequest() unavailable — this will run even though a product was found.');",
+          "  }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+          "const json = pm.response.json();",
+          "pm.test('success is true', () => pm.expect(json.success).to.be.true);",
+          "pm.test('response has product data with _id', () => pm.expect(json.data && json.data._id).to.be.a('string'));",
+          "if (json.data && json.data._id) {",
+          "  pm.environment.set('productId', json.data._id);",
+          "  pm.environment.set('originalProductId', json.data._id);",
+          "  pm.environment.set('productSource', 'created');",
+          "}"
+        ] } }
+      ]
+    },
+    {
+      "name": "04 — Get Created Product — Verify All Fields (only if a product was just created)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/products/{{productId}}", "host": ["localhost"], "port": "5000", "path": ["api", "products", "{{productId}}"] },
+        "description": "Copied verbatim. Only meaningful right after a fresh creation (hardcoded assertions) — skipped when an existing product was reused."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (pm.environment.get('productSource') !== 'created') {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') {",
+          "    console.log('Skipping product verify — no new product was created this run.');",
+          "    pm.execution.skipRequest();",
+          "  } else {",
+          "    console.log('WARNING: pm.execution.skipRequest() unavailable — may run against a reused product.');",
+          "  }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const p = pm.response.json().data;",
+          "pm.test('categoryId matches', () => pm.expect(p.categoryId).to.eql(pm.environment.get('categoryId')));",
+          "pm.test('subcategoryId matches', () => pm.expect(p.subcategoryId).to.eql(pm.environment.get('subcategoryId')));",
+          "pm.test('subSubCategoryId matches', () => pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('subsubcategoryId')));",
+          "pm.test('sellerId present (ownership)', () => pm.expect(p.sellerId).to.be.a('string'));"
+        ] } }
+      ]
+    },
+    {
+      "name": "05 — Discover a second real category (only if no mismatch product was found)",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/categories", "host": ["localhost"], "port": "5000", "path": ["api", "categories"] },
+        "description": "Copied verbatim ('All category', public, read-only). Picks any real category whose _id differs from {{categoryId}} (Fashion) and captures it into {{mismatchedCategoryId}}. Skipped entirely if item 02 already found a reusable mismatch product."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (pm.environment.get('mismatchedProductSource') === 'discovered') {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') {",
+          "    console.log('Skipping — a reusable mismatch product was already found.');",
+          "    pm.execution.skipRequest();",
+          "  }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+          "const json = pm.response.json();",
+          "const orig = pm.environment.get('categoryId');",
+          "const other = (json.data || []).find(c => c._id !== orig);",
+          "pm.test('a second distinct category exists', function () { pm.expect(other).to.exist; });",
+          "if (other) { pm.environment.set('mismatchedCategoryId', other._id); console.log('Captured mismatchedCategoryId: ' + other._id); }"
+        ] } }
+      ]
+    },
+    {
+      "name": "06 — Discover a subcategory under that second category",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/subcategories?categoryId={{mismatchedCategoryId}}", "host": ["localhost"], "port": "5000", "path": ["api", "subcategories"], "query": [ { "key": "categoryId", "value": "{{mismatchedCategoryId}}" } ] },
+        "description": "Same existing public subcategories-by-category endpoint used elsewhere in the collection ('Get Subcategories under Fashion'), parameterized here with the newly-discovered second category. Captures {{mismatchedSubcategoryId}}. Skipped if a mismatch product was already reused."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (pm.environment.get('mismatchedProductSource') === 'discovered') {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') { pm.execution.skipRequest(); }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+          "const json = pm.response.json();",
+          "const list = json.data || [];",
+          "pm.test('at least one subcategory exists under the second category', function () { pm.expect(list.length).to.be.greaterThan(0); });",
+          "if (list.length > 0) { pm.environment.set('mismatchedSubcategoryId', list[0]._id); console.log('Captured mismatchedSubcategoryId: ' + list[0]._id); }"
+        ] } }
+      ]
+    },
+    {
+      "name": "07 — Discover a sub-subcategory under that mismatched subcategory",
+      "request": {
+        "method": "GET", "header": [],
+        "url": { "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{mismatchedSubcategoryId}}", "host": ["localhost"], "port": "5000", "path": ["api", "subsubcategories"], "query": [ { "key": "subcategoryId", "value": "{{mismatchedSubcategoryId}}" } ] },
+        "description": "Same existing public sub-subcategories endpoint, parameterized with the newly-discovered mismatched subcategory. Captures {{mismatchedSubSubCategoryId}}, needed as a required field to create a product under this chain. Skipped if a mismatch product was already reused."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (pm.environment.get('mismatchedProductSource') === 'discovered') {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') { pm.execution.skipRequest(); }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+          "const json = pm.response.json();",
+          "const list = json.data || [];",
+          "if (list.length > 0) {",
+          "  pm.environment.set('mismatchedSubSubCategoryId', list[0]._id);",
+          "  console.log('Captured mismatchedSubSubCategoryId: ' + list[0]._id);",
+          "} else {",
+          "  console.log('No sub-subcategory found under the second subcategory — Product Category Mismatch will be skipped.');",
+          "}"
+        ] } }
+      ]
+    },
+    {
+      "name": "08 — Create Product — Happy Path (mismatched chain, only if needed)",
+      "request": {
+        "method": "POST",
+        "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"productName\": \"Phase 20 Mismatch-Chain Product\",\n  \"categoryId\": \"{{mismatchedCategoryId}}\",\n  \"subcategoryId\": \"{{mismatchedSubcategoryId}}\",\n  \"subsubcategoryId\": \"{{mismatchedSubSubCategoryId}}\",\n  \"quantity\": 5,\n  \"actualPrice\": 999,\n  \"description\": \"Created only to give Product Category Mismatch a real product under a different, valid hierarchy than the one submitted in that request.\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/products", "host": ["localhost"], "port": "5000", "path": ["api", "products"] },
+        "description": "Reuses the existing 'Create Product' endpoint/contract, pointed at the mismatched chain discovered above. Writes its captured id ONLY to {{mismatchedProductId}} — never to {{productId}}/{{originalProductId}}, so the original product used by items 09/10 is never touched or made ambiguous. SIDE EFFECT (conditional): creates one new real Product, ONLY if items 02/05-07 did not already find/derive a usable one."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (pm.environment.get('mismatchedProductSource') === 'discovered') {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') {",
+          "    console.log('Skipping — mismatch product already reused from discovery.');",
+          "    pm.execution.skipRequest();",
+          "  }",
+          "} else if (!pm.environment.get('mismatchedSubSubCategoryId')) {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') {",
+          "    console.log('Skipping — no mismatched sub-subcategory could be discovered.');",
+          "    pm.execution.skipRequest();",
+          "  }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+          "const json = pm.response.json();",
+          "pm.test('success is true', () => pm.expect(json.success).to.be.true);",
+          "if (json.data && json.data._id) {",
+          "  pm.environment.set('mismatchedProductId', json.data._id);",
+          "  pm.environment.set('mismatchedProductSource', 'created');",
+          "  console.log('Created mismatch-chain product: ' + json.data._id);",
+          "}"
+        ] } }
+      ]
+    },
+    {
+      "name": "09 — Create Advertisement — Subcategory Hierarchy Mismatch",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{mismatchedSubcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{subsubcategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description for hierarchy mismatch test.", "type": "text" },
+          { "key": "media", "type": "file", "src": ["uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim from the live 'Create Advertisement — Subcategory Hierarchy Mismatch', media field now points at the existing on-disk PNG (read-only reference). Submits the correct categoryId (Fashion) and the correct, original productId, but a subcategoryId that does NOT belong to Fashion. The controller's Subcategory.findOne({_id, category}) check fails, returning 400 before the product is ever looked up. Rejected upload is cleaned up server-side (verified)."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "10 — Create Advertisement — SubSubcategory Hierarchy Mismatch",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{categoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{subcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{nonexistentObjectId}}", "type": "text" },
+          { "key": "productId", "value": "{{productId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description for sub-subcategory hierarchy mismatch test.", "type": "text" },
+          { "key": "media", "type": "file", "src": ["uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "Copied verbatim (this live request already reuses the pre-populated {{nonexistentObjectId}} for the field under test by the collection's own design — no new discovery needed). Correct categoryId/subcategoryId/productId, but a well-formed, guaranteed-nonexistent subSubCategoryId. Controller's SubSubcategory.findOne(...) returns null, 400, before the product is looked up. Rejected upload cleaned up server-side (verified)."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "11 — Create Advertisement — Product Category Mismatch",
+      "request": {
+        "method": "POST", "header": [],
+        "body": { "mode": "formdata", "formdata": [
+          { "key": "categoryId", "value": "{{originalCategoryId}}", "type": "text" },
+          { "key": "subcategoryId", "value": "{{originalSubcategoryId}}", "type": "text" },
+          { "key": "subSubCategoryId", "value": "{{originalSubSubCategoryId}}", "type": "text" },
+          { "key": "productId", "value": "{{mismatchedProductId}}", "type": "text" },
+          { "key": "adType", "value": "weekend_sale", "type": "text" },
+          { "key": "description", "value": "Valid test description for product category mismatch test.", "type": "text" },
+          { "key": "media", "type": "file", "src": ["uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"] }
+        ] },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements"] },
+        "description": "NOT a verbatim copy — the live request has a literal hardcoded placeholder string in its productId field (not a variable), so this body is deliberately rewritten per explicit instruction. Submits a FULLY VALID, self-consistent ORIGINAL hierarchy (Fashion -> Men -> its real sub-subcategory, all pass the controller's own chain-existence checks) together with the MISMATCHED product's id, whose own stored hierarchy is a different, unrelated, also-valid chain. The controller's chain-existence checks (category/subcategory/subsubcategory all real and properly nested) all pass; the product is found and belongs to this seller; only the final comparison (product.categoryId/subcategoryId/subSubCategoryId must equal the submitted values) fails, producing 400 'Product's category, subcategory and sub-subcategory must match the submitted values' — the exact code path this test exists to prove, not an earlier unrelated failure. Rejected upload cleaned up server-side (verified)."
+      },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "if (!pm.environment.get('mismatchedProductId')) {",
+          "  if (typeof pm.execution !== 'undefined' && typeof pm.execution.skipRequest === 'function') {",
+          "    console.log('Skipping Product Category Mismatch — no mismatched product could be found or created.');",
+          "    pm.execution.skipRequest();",
+          "  } else {",
+          "    console.log('WARNING: no mismatchedProductId and skipRequest unavailable — this will fail for the wrong reason.');",
+          "  }",
+          "}"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+          "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });",
+          "pm.test('Failure message is specifically the hierarchy-match message, not an earlier check', function () { var json = pm.response.json(); pm.expect(json.message).to.include(\"must match the submitted values\"); });"
+        ] } }
+      ]
+    },
+    {
+      "name": "12 — Update Status — Missing Token",
+      "request": {
+        "method": "PUT", "header": [ { "key": "Content-Type", "value": "application/json" } ],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"paused\"\n}", "options": { "raw": { "language": "json" } } },
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{nonexistentObjectId}}/status", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{nonexistentObjectId}}", "status"] },
+        "auth": { "type": "noauth" },
+        "description": "Copied verbatim except the URL id, which is deliberately built from the already-populated {{nonexistentObjectId}} instead of the perpetually-blank {{advertisementId}}, per explicit instruction — no advertisement is created for this test. auth:noauth means protect rejects with 401 before any id-existence lookup runs, so the id's real-world validity is irrelevant to what this test proves."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    },
+    {
+      "name": "13 — Remove Advertisement — Missing Token",
+      "request": {
+        "method": "DELETE", "header": [],
+        "url": { "raw": "http://localhost:5000/api/seller/advertisements/{{nonexistentObjectId}}", "host": ["localhost"], "port": "5000", "path": ["api", "seller", "advertisements", "{{nonexistentObjectId}}"] },
+        "auth": { "type": "noauth" },
+        "description": "Same fix as item 12, applied to the DELETE endpoint. No advertisement created; {{nonexistentObjectId}} only needs to be a well-formed ObjectId to satisfy Express route matching before auth runs."
+      },
+      "event": [ { "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+        "pm.test('Response indicates failure', function () { var json = pm.response.json(); pm.expect(json.success).to.eql(false); });"
+      ] } } ]
+    }
+  ]
+}

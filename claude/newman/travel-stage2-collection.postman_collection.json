@@ -1,0 +1,4807 @@
+{
+ "info": {
+  "_postman_id": "bf251819-b3de-4688-ba0a-ced10632c6f1",
+  "name": "Travel Stage 2 - Flight catalogue search",
+  "description": "Prepared by Claude for the user to run from the repository root; not executed by Claude against the live backend. READ-ONLY: every flight request is a GET (plus four write attempts that must be answered 404 because no write route exists); the only other POST is the existing seller login. All flight data is FICTITIOUS internal catalogue data, not live airline availability. Requires the Travel Stage 1 fixture (15 rows) and the Travel Stage 2 fixture (14 rows), and the backend restarted with the flight module. FIXTURE EXPIRY: past departure dates are rejected (Asia/Kolkata), so this suite passes only until 2027-12-15 inclusive and fails from 2027-12-16 by design. Any failed check stops the run. May be rerun.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('TRAVEL S2 ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p._id, p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  H.overview = function (d) { d = d || {}; return JSON.stringify([d.productStatistics, d.customerStatistics, d.revenueStatistics, d.stockAlerts, (d.productViewStatistics || {}).totalViews]); };\n\n  // ---- the 14 approved fictitious Stage 2 fixture fares ----\n  var FX = JSON.parse(pm.collectionVariables.get('flightFixture'));\n  var byId = {}; FX.forEach(function (f) { byId[f.id] = f; });\n  var PLACE_KEYS = ['airportName', 'city', 'code', 'country'];\n  var FARE_KEYS = ['baseFare', 'currency', 'discountFare', 'discountPercent', 'effectiveFare', 'hasDiscount', 'per'];\n  var BASE_KEYS = ['_id', 'airlineCode', 'airlineName', 'arrivalDate', 'arrivalTime', 'cabinClass', 'departureDate', 'departureTime', 'destination', 'durationMinutes', 'fare', 'flightNumber', 'origin', 'scope', 'stops'];\n  var eff = function (f) { return f.discountFare !== null ? f.discountFare : f.baseFare; };\n  H.eff = eff;\n  // One flight: exactly the public fields, exactly the fixture values, never the internal ones.\n  // travellers === null means a cheapest-flights entry (no travellers / totalFare).\n  H.expectFlight = function (x, id, travellers) {\n    var f = byId[id];\n    pm.expect(f, 'fixture fare ' + id).to.be.an('object');\n    var keys = travellers === null ? BASE_KEYS : BASE_KEYS.concat(['totalFare', 'travellers']).sort();\n    pm.expect(Object.keys(x).sort(), 'public field set of ' + id).to.eql(keys);\n    ['seatsAvailable', 'status', 'ownerId', 'createdAt', 'updatedAt', '__v', 'effectiveFare', 'baseFare', 'discountFare'].forEach(function (k) { pm.expect(x, 'internal field ' + k).to.not.have.property(k); });\n    pm.expect(x._id).to.eql(f.id);\n    ['airlineName', 'airlineCode', 'flightNumber', 'scope', 'departureDate', 'departureTime', 'arrivalDate', 'arrivalTime', 'durationMinutes', 'stops', 'cabinClass'].forEach(function (k) { pm.expect(x[k], k + ' of ' + id).to.eql(f[k]); });\n    ['origin', 'destination'].forEach(function (k) { pm.expect(Object.keys(x[k]).sort(), k + ' fields').to.eql(PLACE_KEYS); pm.expect(x[k], k).to.eql(f[k]); });\n    pm.expect(Object.keys(x.fare).sort(), 'fare fields').to.eql(FARE_KEYS);\n    pm.expect(x.fare).to.eql({ baseFare: f.baseFare, discountFare: f.discountFare, effectiveFare: eff(f),\n      discountPercent: f.discountFare !== null ? Math.round((f.baseFare - f.discountFare) / f.baseFare * 100) : 0,\n      hasDiscount: f.discountFare !== null, currency: 'INR', per: 'traveller' });\n    if (travellers !== null) { pm.expect(x.travellers).to.eql(travellers); pm.expect(x.totalFare, 'totalFare = effective fare x travellers').to.eql(eff(f) * travellers); }\n    pm.expect(f.status, 'only active fares are public').to.eql('active');\n  };\n  // A search response: exact echo, data source, rows in exact order, exact pagination.\n  H.search = function (echo, ids, page, limit, total) {\n    var d = json.data || {}; var list = Array.isArray(d.flights) ? d.flights : [];\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success, message, data has exactly search, dataSource, flights, pagination', function () {\n      pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Flights fetched successfully');\n      pm.expect(Object.keys(d).sort()).to.eql(['dataSource', 'flights', 'pagination', 'search']);\n    });\n    H.check('results are labelled as internal catalogue data', function () { pm.expect(d.dataSource).to.eql('internal-catalog'); });\n    H.check('search echo is exactly the normalised request', function () { pm.expect(d.search).to.eql(echo); });\n    H.check('exactly the expected fares, in the expected order (' + ids.length + ')', function () { pm.expect(list.map(function (x) { return x._id; })).to.eql(ids); });\n    H.check('every fare has exactly the public fields and the fixture values; travellers and totalFare correct', function () { list.forEach(function (x) { H.expectFlight(x, x._id, echo.travellers); }); });\n    H.check('pagination is exact: page ' + page + ', limit ' + limit + ', total ' + total, function () { pm.expect(d.pagination).to.eql({ page: page, limit: limit, total: total, totalPages: total === 0 ? 0 : Math.ceil(total / limit) }); });\n    return list;\n  };\n  H.cheapest = function (filters, ids) {\n    var d = json.data || {}; var list = Array.isArray(d.routes) ? d.routes : [];\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success, message, data has exactly dataSource, filters, routes', function () {\n      pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Cheapest flights fetched successfully');\n      pm.expect(Object.keys(d).sort()).to.eql(['dataSource', 'filters', 'routes']); pm.expect(d.dataSource).to.eql('internal-catalog');\n    });\n    H.check('filters echo', function () { pm.expect(d.filters).to.eql(filters); });\n    H.check('exactly the expected cheapest fare per route, in fare order (' + ids.length + ')', function () { pm.expect(list.map(function (x) { return x._id; })).to.eql(ids); });\n    H.check('one entry per route; each has the public fields and fixture values', function () {\n      var seen = {}; list.forEach(function (x) { var k = x.origin.code + '-' + x.destination.code; pm.expect(seen[k], 'route ' + k + ' repeated').to.be.undefined; seen[k] = 1; H.expectFlight(x, x._id, null); });\n    });\n    return list;\n  };\n  H.bad = function (pattern) {\n    H.check('Status code is 400', function () { pm.response.to.have.status(400); });\n    H.check('success is false and no data is returned', function () { pm.expect(json.success).to.eql(false); pm.expect(json).to.not.have.property('data'); });\n    H.check('message explains the rejection', function () { pm.expect(json.message).to.be.a('string'); pm.expect(json.message).to.match(pattern); });\n  };\n  H.noRoute = function () {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('answered by the application 404 handler (no such route exists)', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.match(/^Route .* not found$/); pm.expect(json).to.not.have.property('data'); });\n  };\n  return H;\n})",
+   "type": "string"
+  },
+  {
+   "key": "flightFixture",
+   "value": "[{\"id\": \"66f0b0000000000000000b01\", \"airlineName\": \"Demo Air\", \"airlineCode\": \"D7\", \"flightNumber\": \"D7 101\", \"origin\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"06:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"08:50\", \"durationMinutes\": 170, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 5500, \"discountFare\": 4950, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b02\", \"airlineName\": \"Demo Jet\", \"airlineCode\": \"D8\", \"flightNumber\": \"D8 205\", \"origin\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"09:30\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"12:30\", \"durationMinutes\": 180, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 5200, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b03\", \"airlineName\": \"Demo Air\", \"airlineCode\": \"D7\", \"flightNumber\": \"D7 109\", \"origin\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"18:15\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"21:00\", \"durationMinutes\": 165, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 6000, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b04\", \"airlineName\": \"Demo Sky\", \"airlineCode\": \"D9\", \"flightNumber\": \"D9 330\", \"origin\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"13:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"16:00\", \"durationMinutes\": 180, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 4950, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b05\", \"airlineName\": \"Demo Air\", \"airlineCode\": \"D7\", \"flightNumber\": \"D7 101\", \"origin\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"06:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"08:50\", \"durationMinutes\": 170, \"stops\": 0, \"cabinClass\": \"business\", \"baseFare\": 18000, \"discountFare\": 16200, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b06\", \"airlineName\": \"Demo Air\", \"airlineCode\": \"D7\", \"flightNumber\": \"D7 101\", \"origin\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-16\", \"departureTime\": \"06:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"08:50\", \"durationMinutes\": 170, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 5600, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b07\", \"airlineName\": \"Demo Air\", \"airlineCode\": \"D7\", \"flightNumber\": \"D7 102\", \"origin\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"10:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"12:50\", \"durationMinutes\": 170, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 5400, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b08\", \"airlineName\": \"Demo Jet\", \"airlineCode\": \"D8\", \"flightNumber\": \"D8 701\", \"origin\": {\"code\": \"BOM\", \"city\": \"Mumbai\", \"airportName\": \"Chhatrapati Shivaji Maharaj International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DXB\", \"city\": \"Dubai\", \"airportName\": \"Dubai International Airport\", \"country\": \"AE\"}, \"scope\": \"international\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"08:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"09:45\", \"durationMinutes\": 195, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 15000, \"discountFare\": 13500, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b09\", \"airlineName\": \"Demo Jet\", \"airlineCode\": \"D8\", \"flightNumber\": \"D8 701\", \"origin\": {\"code\": \"BOM\", \"city\": \"Mumbai\", \"airportName\": \"Chhatrapati Shivaji Maharaj International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DXB\", \"city\": \"Dubai\", \"airportName\": \"Dubai International Airport\", \"country\": \"AE\"}, \"scope\": \"international\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"08:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"09:45\", \"durationMinutes\": 195, \"stops\": 0, \"cabinClass\": \"business\", \"baseFare\": 42000, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b0a\", \"airlineName\": \"Demo Sky\", \"airlineCode\": \"D9\", \"flightNumber\": \"D9 450\", \"origin\": {\"code\": \"BLR\", \"city\": \"Bengaluru\", \"airportName\": \"Kempegowda International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"GOI\", \"city\": \"Goa\", \"airportName\": \"Goa International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"07:30\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"08:45\", \"durationMinutes\": 75, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 3200, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b0b\", \"airlineName\": \"Demo Air\", \"airlineCode\": \"D7\", \"flightNumber\": \"D7 115\", \"origin\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"05:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"07:50\", \"durationMinutes\": 170, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 3000, \"discountFare\": 2500, \"currency\": \"INR\", \"status\": \"inactive\"}, {\"id\": \"66f0b0000000000000000b0c\", \"airlineName\": \"Demo Jet\", \"airlineCode\": \"D8\", \"flightNumber\": \"D8 209\", \"origin\": {\"code\": \"MAA\", \"city\": \"Chennai\", \"airportName\": \"Chennai International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"DEL\", \"city\": \"Delhi\", \"airportName\": \"Indira Gandhi International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"23:59\", \"durationMinutes\": 179, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 7000, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b0d\", \"airlineName\": \"Demo Sky\", \"airlineCode\": \"D9\", \"flightNumber\": \"D9 455\", \"origin\": {\"code\": \"BLR\", \"city\": \"Bengaluru\", \"airportName\": \"Kempegowda International Airport\", \"country\": \"IN\"}, \"destination\": {\"code\": \"GOI\", \"city\": \"Goa\", \"airportName\": \"Goa International Airport\", \"country\": \"IN\"}, \"scope\": \"domestic\", \"departureDate\": \"2027-12-16\", \"departureTime\": \"07:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"08:45\", \"durationMinutes\": 75, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 2900, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}, {\"id\": \"66f0b0000000000000000b0e\", \"airlineName\": \"Demo Jet\", \"airlineCode\": \"D8\", \"flightNumber\": \"D8 702\", \"origin\": {\"code\": \"DXB\", \"city\": \"Dubai\", \"airportName\": \"Dubai International Airport\", \"country\": \"AE\"}, \"destination\": {\"code\": \"BOM\", \"city\": \"Mumbai\", \"airportName\": \"Chhatrapati Shivaji Maharaj International Airport\", \"country\": \"IN\"}, \"scope\": \"international\", \"departureDate\": \"2027-12-20\", \"departureTime\": \"12:00\", \"arrivalDate\": \"2027-12-20\", \"arrivalTime\": \"16:30\", \"durationMinutes\": 180, \"stops\": 0, \"cabinClass\": \"economy\", \"baseFare\": 14000, \"discountFare\": null, \"currency\": \"INR\", \"status\": \"active\"}]",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Baselines (existing modules and Travel Stage 1)",
+   "item": [
+    {
+     "name": "A01 Seller login (used only for the existing-module baselines)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"baseProducts\", \"baseOverview\", \"s1Taxonomy\", \"s1Feed\", \"optionsSnapshot\", \"searchSnapshot\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Baseline - fingerprint of every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "if (!H.failed()) pm.environment.set('baseProducts', JSON.stringify(list.map(H.fingerprint).sort()));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A03 Baseline - seller dashboard overview",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard overview statistics present', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "if (!H.failed()) pm.environment.set('baseOverview', H.overview(d));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A04 Baseline - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('Stage 1 taxonomy still has 9 groups and 51 entries', function () { const g = json.data.groups; pm.expect(g.length).to.eql(9); pm.expect(g.reduce(function (n, x) { return n + x.items.length; }, 0)).to.eql(51); });",
+         "check('Stage 1 taxonomy items still have exactly key and label', function () { json.data.groups.forEach(function (g) { g.items.forEach(function (i) { pm.expect(Object.keys(i).sort()).to.eql(['key', 'label']); }); }); });",
+         "if (!H.failed()) pm.environment.set('s1Taxonomy', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A05 Baseline - Travel Stage 1 landing feed (all 14 listings)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('Stage 1 feed still holds exactly its 14 active fixture listings', function () { pm.expect(json.data.pagination.total).to.eql(14); });",
+         "check('Stage 1 flight cards are still exactly the 2 fixture cards', function () { pm.expect(json.data.listings.filter(function (l) { return l.vertical === 'flights'; }).map(function (l) { return l._id; }).sort()).to.eql(['66f0a0000000000000000a01', '66f0a0000000000000000a02']); });",
+         "if (!H.failed()) pm.environment.set('s1Feed', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=50",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "50"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Flight search options",
+   "item": [
+    {
+     "name": "O01 Flight search options - exact static content",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const EXP = {\"dataSource\": \"internal-catalog\", \"cabinClasses\": [{\"key\": \"economy\", \"label\": \"Economy\"}, {\"key\": \"business\", \"label\": \"Business\"}], \"scopes\": [{\"key\": \"domestic\", \"label\": \"Domestic\"}, {\"key\": \"international\", \"label\": \"International\"}], \"tripTypes\": [{\"key\": \"oneWay\", \"label\": \"One Way\", \"supported\": true}, {\"key\": \"roundTrip\", \"label\": \"Round Trip\", \"supported\": false}, {\"key\": \"multiCity\", \"label\": \"Multi City\", \"supported\": false}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Price: lowest first\"}, {\"key\": \"departureAsc\", \"label\": \"Departure: earliest first\"}, {\"key\": \"durationAsc\", \"label\": \"Duration: shortest first\"}], \"travellers\": {\"min\": 1, \"max\": 9, \"default\": 1}, \"defaults\": {\"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"sort\": \"priceAsc\", \"travellers\": 1}, \"categories\": [{\"taxonomyKey\": \"domestic-flights\", \"label\": \"Domestic Flights\", \"filter\": {\"scope\": \"domestic\"}, \"supported\": true}, {\"taxonomyKey\": \"international-flights\", \"label\": \"International Flights\", \"filter\": {\"scope\": \"international\"}, \"supported\": true}, {\"taxonomyKey\": \"one-way\", \"label\": \"One Way\", \"filter\": {\"tripType\": \"oneWay\"}, \"supported\": true}, {\"taxonomyKey\": \"round-trip\", \"label\": \"Round Trip\", \"filter\": {\"tripType\": \"roundTrip\"}, \"supported\": false}, {\"taxonomyKey\": \"multi-city\", \"label\": \"Multi City\", \"filter\": {\"tripType\": \"multiCity\"}, \"supported\": false}, {\"taxonomyKey\": \"business-class\", \"label\": \"Business Class\", \"filter\": {\"cabinClass\": \"business\"}, \"supported\": true}, {\"taxonomyKey\": \"economy-class\", \"label\": \"Economy Class\", \"filter\": {\"cabinClass\": \"economy\"}, \"supported\": true}], \"pricing\": {\"currency\": \"INR\", \"per\": \"traveller\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}};",
+         "check('envelope: success true, options message', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Flight search options fetched successfully'); });",
+         "check('data is exactly the approved options (classes, scopes, trip types, sorts, travellers 1-9, defaults, INR per traveller, Asia/Kolkata)', function () { pm.expect(json.data).to.eql(EXP); });",
+         "check('round trip and multi city are listed as not supported', function () { pm.expect(json.data.tripTypes.filter(function (t) { return !t.supported; }).map(function (t) { return t.key; })).to.eql(['roundTrip', 'multiCity']); });",
+         "check('every category maps a Flights entry of the Stage 1 taxonomy', function () { const flights = JSON.parse(env('s1Taxonomy')).data.groups.filter(function (g) { return g.key === 'flights'; })[0]; pm.expect(json.data.categories.map(function (c) { return [c.taxonomyKey, c.label]; })).to.eql(flights.items.map(function (i) { return [i.key, i.label]; })); });",
+         "if (!H.failed()) pm.environment.set('optionsSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/options",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "options"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "O02 Options - identical with a seller token and stray parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('identical to the public, parameterless response', function () { pm.expect(JSON.stringify(json)).to.eql(env('optionsSnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/options?anything=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "options"
+       ],
+       "query": [
+        {
+         "key": "anything",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Search - matching",
+   "item": [
+    {
+     "name": "S01 MAA to DEL, 2027-12-15, defaults - fixture precondition",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b02\", \"66f0b0000000000000000b03\"], 1, 10, 4);",
+         "check('the inactive cheapest fare (D7 115) and the zero-seat fare (D8 209) are excluded', function () { const got = list.map(function (x) { return x._id; }); pm.expect(got).to.not.include(\"66f0b0000000000000000b0b\"); pm.expect(got).to.not.include(\"66f0b0000000000000000b0c\"); });",
+         "check('equal effective fares (4950) are ordered by departure time: D7 101 06:00 before D9 330 13:00', function () { pm.expect(list[0].fare.effectiveFare).to.eql(list[1].fare.effectiveFare); pm.expect(list[0].departureTime < list[1].departureTime).to.eql(true); });",
+         "if (!H.failed()) pm.environment.set('searchSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S02 Airport codes are case-insensitive and echoed uppercase",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b02\", \"66f0b0000000000000000b03\"], 1, 10, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=maa&to=del&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "maa"
+        },
+        {
+         "key": "to",
+         "value": "del"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S03 Explicit defaults give the same result",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b02\", \"66f0b0000000000000000b03\"], 1, 10, 4);",
+         "check('identical to the default search', function () { pm.expect(JSON.stringify(json)).to.eql(env('searchSnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&travellers=1&cabinClass=economy&tripType=oneWay&sort=priceAsc&limit=10&page=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "1"
+        },
+        {
+         "key": "cabinClass",
+         "value": "economy"
+        },
+        {
+         "key": "tripType",
+         "value": "oneWay"
+        },
+        {
+         "key": "sort",
+         "value": "priceAsc"
+        },
+        {
+         "key": "limit",
+         "value": "10"
+        },
+        {
+         "key": "page",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S04 2 travellers - the 1-seat fare drops out, totals double",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 2, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b02\"], 1, 10, 3);",
+         "check('totalFare is the per-traveller fare x 2', function () { pm.expect(list.map(function (x) { return x.totalFare; })).to.eql([9900, 9900, 10400]); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&travellers=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S05 9 travellers (maximum)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 9, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b02\"], 1, 10, 3);",
+         "check('totalFare is the per-traveller fare x 9', function () { pm.expect(list.map(function (x) { return x.totalFare; })).to.eql([44550, 44550, 46800]); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&travellers=9",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "9"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S06 Business class",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"business\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b05\"], 1, 10, 1);",
+         "check('business fare 18000 discounted to 16200 (10 percent)', function () { pm.expect(list[0].fare).to.include({ baseFare: 18000, discountFare: 16200, effectiveFare: 16200, discountPercent: 10 }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&cabinClass=business",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "cabinClass",
+         "value": "business"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S07 Date isolation - 2027-12-16",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-16\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b06\"], 1, 10, 1);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-16",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-16"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S08 Direction isolation - DEL to MAA",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"DEL\", \"to\": \"MAA\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b07\"], 1, 10, 1);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=DEL&to=MAA&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "DEL"
+        },
+        {
+         "key": "to",
+         "value": "MAA"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S09 scope=international on a domestic route is empty",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": \"international\", \"sort\": \"priceAsc\"}, [], 1, 10, 0);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&scope=international",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "scope",
+         "value": "international"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S10 scope=domestic on a domestic route",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": \"domestic\", \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b02\", \"66f0b0000000000000000b03\"], 1, 10, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&scope=domestic",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "scope",
+         "value": "domestic"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S11 International route BOM to DXB",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"BOM\", \"to\": \"DXB\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b08\"], 1, 10, 1);",
+         "check('international, INR, discounted 15000 -> 13500', function () { pm.expect(list[0].scope).to.eql('international'); pm.expect(list[0].destination.country).to.eql('AE'); pm.expect(list[0].fare).to.include({ effectiveFare: 13500, discountPercent: 10, currency: 'INR' }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=BOM&to=DXB&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "BOM"
+        },
+        {
+         "key": "to",
+         "value": "DXB"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S12 International business",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"BOM\", \"to\": \"DXB\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"business\", \"tripType\": \"oneWay\", \"scope\": \"international\", \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b09\"], 1, 10, 1);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=BOM&to=DXB&departureDate=2027-12-15&cabinClass=business&scope=international",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "BOM"
+        },
+        {
+         "key": "to",
+         "value": "DXB"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "cabinClass",
+         "value": "business"
+        },
+        {
+         "key": "scope",
+         "value": "international"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S13 Second domestic route BLR to GOI",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"BLR\", \"to\": \"GOI\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b0a\"], 1, 10, 1);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=BLR&to=GOI&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "BLR"
+        },
+        {
+         "key": "to",
+         "value": "GOI"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S14 Return direction DXB to BOM, 3 travellers",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"DXB\", \"to\": \"BOM\", \"departureDate\": \"2027-12-20\", \"travellers\": 3, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b0e\"], 1, 10, 1);",
+         "check('totalFare 14000 x 3 = 42000', function () { pm.expect(list[0].totalFare).to.eql(42000); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=DXB&to=BOM&departureDate=2027-12-20&travellers=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "DXB"
+        },
+        {
+         "key": "to",
+         "value": "BOM"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-20"
+        },
+        {
+         "key": "travellers",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S15 Well-formed unknown airport is an empty 200",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"XYZ\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [], 1, 10, 0);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=XYZ&to=DEL&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "XYZ"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S16 A date with no flights is an empty 200",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-17\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [], 1, 10, 0);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-17",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-17"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S17 Identical with a seller token attached (auth is ignored)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b02\", \"66f0b0000000000000000b03\"], 1, 10, 4);",
+         "check('identical to the public search', function () { pm.expect(JSON.stringify(json)).to.eql(env('searchSnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Search - order and paging",
+   "item": [
+    {
+     "name": "P01 sort=departureAsc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"departureAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b02\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b03\"], 1, 10, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&sort=departureAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "sort",
+         "value": "departureAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P02 sort=durationAsc (equal 180-minute fares ordered by fare)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"durationAsc\"}, [\"66f0b0000000000000000b03\", \"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\", \"66f0b0000000000000000b02\"], 1, 10, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&sort=durationAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "sort",
+         "value": "durationAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P03 Paging - page 1 of 2-per-page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b01\", \"66f0b0000000000000000b04\"], 1, 2, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&limit=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "limit",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P04 Paging - page 2 of 2-per-page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b02\", \"66f0b0000000000000000b03\"], 2, 2, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&limit=2&page=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "limit",
+         "value": "2"
+        },
+        {
+         "key": "page",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P05 Paging - a page past the end is an empty 200",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [], 3, 2, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&limit=2&page=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "limit",
+         "value": "2"
+        },
+        {
+         "key": "page",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P06 Paging - limit 1, page 4 is the last fare",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.search({\"from\": \"MAA\", \"to\": \"DEL\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"cabinClass\": \"economy\", \"tripType\": \"oneWay\", \"scope\": null, \"sort\": \"priceAsc\"}, [\"66f0b0000000000000000b03\"], 4, 1, 4);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&limit=1&page=4",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "limit",
+         "value": "1"
+        },
+        {
+         "key": "page",
+         "value": "4"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Flight detail",
+   "item": [
+    {
+     "name": "D01 Detail - D7 101 economy, default 1 traveller",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success, message, data has exactly dataSource and flight', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Flight fetched successfully'); pm.expect(Object.keys(d).sort()).to.eql(['dataSource', 'flight']); pm.expect(d.dataSource).to.eql('internal-catalog'); });",
+         "check('exactly the public fields and fixture values; travellers 1', function () { H.expectFlight(d.flight, \"66f0b0000000000000000b01\", 1); });",
+         "check('identical to the same fare in the search results', function () { const row = JSON.parse(env('searchSnapshot')).data.flights[0]; pm.expect(json.data.flight).to.eql(row); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b01"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Detail - 4 travellers",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success, message, data has exactly dataSource and flight', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Flight fetched successfully'); pm.expect(Object.keys(d).sort()).to.eql(['dataSource', 'flight']); pm.expect(d.dataSource).to.eql('internal-catalog'); });",
+         "check('exactly the public fields and fixture values; travellers 4', function () { H.expectFlight(d.flight, \"66f0b0000000000000000b01\", 4); });",
+         "check('totalFare 4950 x 4 = 19800', function () { pm.expect(json.data.flight.totalFare).to.eql(19800); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b01?travellers=4",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b01"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "4"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Detail - business fare",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success, message, data has exactly dataSource and flight', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Flight fetched successfully'); pm.expect(Object.keys(d).sort()).to.eql(['dataSource', 'flight']); pm.expect(d.dataSource).to.eql('internal-catalog'); });",
+         "check('exactly the public fields and fixture values; travellers 1', function () { H.expectFlight(d.flight, \"66f0b0000000000000000b05\", 1); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b05",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b05"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D04 Detail does not check catalogue seats (1-seat fare, 5 travellers)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success, message, data has exactly dataSource and flight', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Flight fetched successfully'); pm.expect(Object.keys(d).sort()).to.eql(['dataSource', 'flight']); pm.expect(d.dataSource).to.eql('internal-catalog'); });",
+         "check('exactly the public fields and fixture values; travellers 5', function () { H.expectFlight(d.flight, \"66f0b0000000000000000b03\", 5); });",
+         "check('totalFare 6000 x 5 = 30000', function () { pm.expect(json.data.flight.totalFare).to.eql(30000); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b03?travellers=5",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b03"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "5"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D05 Detail of the zero-seat fare is the catalogue entry (still no seat count shown)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success, message, data has exactly dataSource and flight', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Flight fetched successfully'); pm.expect(Object.keys(d).sort()).to.eql(['dataSource', 'flight']); pm.expect(d.dataSource).to.eql('internal-catalog'); });",
+         "check('exactly the public fields and fixture values; travellers 1', function () { H.expectFlight(d.flight, \"66f0b0000000000000000b0c\", 1); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b0c",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b0c"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D06 Detail - international fare, with a seller token",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success, message, data has exactly dataSource and flight', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Flight fetched successfully'); pm.expect(Object.keys(d).sort()).to.eql(['dataSource', 'flight']); pm.expect(d.dataSource).to.eql('internal-catalog'); });",
+         "check('exactly the public fields and fixture values; travellers 1', function () { H.expectFlight(d.flight, \"66f0b0000000000000000b0e\", 1); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b0e",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b0e"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "D07 Inactive fare is reported as not found",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, not-found message, no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql('Flight not found'); pm.expect(json).to.not.have.property('data'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b0b",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b0b"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D08 Well-formed unknown id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, not-found message, no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql('Flight not found'); pm.expect(json).to.not.have.property('data'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000bff",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000bff"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D09 Malformed id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Invalid flight id$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "not-an-id"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D10 travellers=0 on detail",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 9$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b01?travellers=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b01"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D11 travellers=10 on detail",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 9$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b01?travellers=10",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b01"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "10"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D12 Unsupported parameter on detail",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): cabinClass\\. Supported parameters are: travellers$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b01?cabinClass=business",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b01"
+       ],
+       "query": [
+        {
+         "key": "cabinClass",
+         "value": "business"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Cheapest flights",
+   "item": [
+    {
+     "name": "C01 Cheapest flights - default (economy, all routes)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.cheapest({\"cabinClass\": \"economy\", \"scope\": null}, [\"66f0b0000000000000000b0d\", \"66f0b0000000000000000b01\", \"66f0b0000000000000000b07\", \"66f0b0000000000000000b08\", \"66f0b0000000000000000b0e\"]);",
+         "check('fares ascend: 2900, 4950, 5400, 13500, 14000', function () { pm.expect(list.map(function (x) { return x.fare.effectiveFare; })).to.eql([2900, 4950, 5400, 13500, 14000]); });",
+         "check('BLR-GOI uses the cheaper 16 Dec fare; MAA-DEL uses D7 101, the earlier of two equal 4950 fares', function () { pm.expect(list[0].departureDate).to.eql('2027-12-16'); pm.expect(list[1].flightNumber).to.eql('D7 101'); });",
+         "check('the inactive 2500 fare and the zero-seat fare never count', function () { const got = list.map(function (x) { return x._id; }); pm.expect(got).to.not.include(\"66f0b0000000000000000b0b\"); pm.expect(got).to.not.include(\"66f0b0000000000000000b0c\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C02 Cheapest - domestic",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.cheapest({\"cabinClass\": \"economy\", \"scope\": \"domestic\"}, [\"66f0b0000000000000000b0d\", \"66f0b0000000000000000b01\", \"66f0b0000000000000000b07\"]);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?scope=domestic",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C03 Cheapest - international",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.cheapest({\"cabinClass\": \"economy\", \"scope\": \"international\"}, [\"66f0b0000000000000000b08\", \"66f0b0000000000000000b0e\"]);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?scope=international",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C04 Cheapest - business",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.cheapest({\"cabinClass\": \"business\", \"scope\": null}, [\"66f0b0000000000000000b05\", \"66f0b0000000000000000b09\"]);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?cabinClass=business",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "cabinClass",
+         "value": "business"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C05 Cheapest - business, international",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.cheapest({\"cabinClass\": \"business\", \"scope\": \"international\"}, [\"66f0b0000000000000000b09\"]);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?cabinClass=business&scope=international",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "cabinClass",
+         "value": "business"
+        },
+        {
+         "key": "scope",
+         "value": "international"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C06 Cheapest - limit 2",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.cheapest({\"cabinClass\": \"economy\", \"scope\": null}, [\"66f0b0000000000000000b0d\", \"66f0b0000000000000000b01\"]);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?limit=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "C07 Cheapest - limit 20 (maximum) still 5 routes",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const list = H.cheapest({\"cabinClass\": \"economy\", \"scope\": null}, [\"66f0b0000000000000000b0d\", \"66f0b0000000000000000b01\", \"66f0b0000000000000000b07\", \"66f0b0000000000000000b08\", \"66f0b0000000000000000b0e\"]);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?limit=20",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "20"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Invalid requests and absent write routes",
+   "item": [
+    {
+     "name": "X01 No parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Missing required parameter\\(s\\): from, to, departureDate$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X02 Missing to",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Missing required parameter\\(s\\): to$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X03 Empty departureDate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Missing required parameter\\(s\\): departureDate$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": ""
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X04 from with 2 letters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^from must be a 3-letter airport code$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MA&to=DEL&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X05 from with 4 letters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^from must be a 3-letter airport code$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAAX&to=DEL&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAAX"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X06 from with a digit",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^from must be a 3-letter airport code$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=M1A&to=DEL&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "M1A"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X07 to not a code",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^to must be a 3-letter airport code$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=Delhi&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "Delhi"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X08 from equals to (any case)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^from and to must be different airports$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=maa&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "maa"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X09 Date in DD-MM-YYYY",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^departureDate must be a real date in YYYY-MM-DD format$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=15-12-2027",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "15-12-2027"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X10 Date without zero padding",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^departureDate must be a real date in YYYY-MM-DD format$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X11 Impossible date 2027-02-30",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^departureDate must be a real date in YYYY-MM-DD format$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-02-30",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-02-30"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X12 Past date",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^departureDate must not be in the past \\(today is \\d{4}-\\d{2}-\\d{2} in Asia\\/Kolkata\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2020-01-01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2020-01-01"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X13 travellers 0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 9$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&travellers=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X14 travellers 10",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 9$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&travellers=10",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "10"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X15 travellers 1.5",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 9$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&travellers=1.5",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "1.5"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X16 travellers two",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 9$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&travellers=two",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "two"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X17 cabinClass first",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^cabinClass must be one of: economy, business$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&cabinClass=first",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "cabinClass",
+         "value": "first"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X18 cabinClass premium",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^cabinClass must be one of: economy, business$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&cabinClass=premium",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "cabinClass",
+         "value": "premium"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X19 tripType roundTrip - not supported yet",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Round Trip search is not supported yet\\. Only one-way search \\(tripType=oneWay\\) is available$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&tripType=roundTrip",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "tripType",
+         "value": "roundTrip"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X20 tripType multiCity - not supported yet",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Multi City search is not supported yet\\. Only one-way search \\(tripType=oneWay\\) is available$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&tripType=multiCity",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "tripType",
+         "value": "multiCity"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X21 tripType unknown",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^tripType must be one of: oneWay, roundTrip, multiCity$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&tripType=return",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "tripType",
+         "value": "return"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X22 returnDate is not supported",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): returnDate\\. Supported parameters are: from, to, departureDate, travellers, cabinClass, tripType, scope, sort, limit, page$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&returnDate=2027-12-20",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "returnDate",
+         "value": "2027-12-20"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X23 adults is not supported",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): adults\\./);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&adults=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "adults",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X24 scope regional",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^scope must be one of: domestic, international$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&scope=regional",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "scope",
+         "value": "regional"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X25 sort priceDesc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^sort must be one of: priceAsc, departureAsc, durationAsc$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&sort=priceDesc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "sort",
+         "value": "priceDesc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X26 limit 0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 50$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&limit=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "limit",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X27 limit 51",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 50$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&limit=51",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "limit",
+         "value": "51"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X28 limit abc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 50$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&limit=abc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "limit",
+         "value": "abc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X29 page 0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^page must be a whole number of at least 1$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&page=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "page",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X30 Same parameter twice",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^from must be provided only once as a single value$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15&from=BOM",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "from",
+         "value": "BOM"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X31 Cheapest - limit 21",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 20$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?limit=21",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "21"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X32 Cheapest - cabinClass first",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^cabinClass must be one of: economy, business$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?cabinClass=first",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "cabinClass",
+         "value": "first"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X33 Cheapest - scope regional",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^scope must be one of: domestic, international$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?scope=regional",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "regional"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X34 Cheapest - unsupported parameter",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): from\\. Supported parameters are: scope, cabinClass, limit$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/cheapest?from=MAA",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "cheapest"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X35 No write route - POST /api/travel/flights/search",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"from\": \"MAA\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X36 No write route - POST /api/travel/flights",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"flightNumber\": \"XX 1\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X37 No write route - PUT /api/travel/flights/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b01"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"baseFare\": 1\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X38 No write route - DELETE /api/travel/flights/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/66f0b0000000000000000b01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "66f0b0000000000000000b01"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X39 No such path - GET /api/travel/flights",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "7 Untouched proof",
+   "item": [
+    {
+     "name": "Z01 Search results unchanged after every request above",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('identical to S01 (nothing was created, changed or removed)', function () { pm.expect(JSON.stringify(json)).to.eql(env('searchSnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/flights/search?from=MAA&to=DEL&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "flights",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "MAA"
+        },
+        {
+         "key": "to",
+         "value": "DEL"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z02 Untouched - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('byte-identical to the start', function () { pm.expect(JSON.stringify(json)).to.eql(env('s1Taxonomy')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z03 Untouched - Travel Stage 1 landing feed",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('byte-identical to the start', function () { pm.expect(JSON.stringify(json)).to.eql(env('s1Feed')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=50",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "50"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z04 Untouched - every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('every seller product unchanged since the start', function () { pm.expect(JSON.stringify((json.data || []).map(H.fingerprint).sort())).to.eql(env('baseProducts')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z05 Untouched - seller dashboard overview (orders, revenue, payments, stock, views)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('dashboard figures identical to the start', function () { pm.expect(H.overview(json.data)).to.eql(env('baseOverview')); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('TRAVEL STAGE 2 COMPLETE. The suite is read-only and may be rerun until 2027-12-15 (Asia/Kolkata).');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

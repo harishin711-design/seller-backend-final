@@ -1,0 +1,2149 @@
+{
+ "info": {
+  "_postman_id": "381b9f82-c8f1-4592-8639-ecb9e04ed18f",
+  "name": "Travel Stage 7 - Car Rentals",
+  "description": "Prepared by Claude for the user to run from the repository root; not executed by Claude against the live backend. READ-ONLY: every travel request is a GET (plus write attempts that must be answered 404 because no write route exists); the only other POST is the existing seller login. All travel data is FICTITIOUS internal catalogue data, not live availability; no booking, payment, PNR, ticketing or cancellation exists. Requires the Travel Stage 7 car rental fixture (11 rows) and the backend restarted with the Stage 3-10 travel modules. EXPIRY: dates before today (Asia/Kolkata) are rejected, so this suite passes only until 2027-12-15 inclusive. Any failed check stops the run. May be rerun.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('TRAVEL ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p._id, p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  H.overview = function (d) { d = d || {}; return JSON.stringify([d.productStatistics, d.customerStatistics, d.revenueStatistics, d.stockAlerts, (d.productViewStatistics || {}).totalViews]); };\n  // A successful catalogue response: exact message, exact data (computed independently when the suite was built).\n  H.ok = function (message, expected, cfg) {\n    cfg = cfg || {};\n    var d = json.data || {};\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success true, message \"' + message + '\"', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql(message); });\n    H.check('data source is labelled \"' + expected.dataSource + '\"', function () { pm.expect(d.dataSource).to.eql(expected.dataSource); });\n    if (cfg.listKey) {\n      H.check('exactly the expected items, in the expected order (' + expected[cfg.listKey].length + ')', function () {\n        pm.expect((d[cfg.listKey] || []).map(function (x) { return x._id || x.key; })).to.eql(expected[cfg.listKey].map(function (x) { return x._id || x.key; }));\n      });\n    }\n    if (cfg.hidden) {\n      H.check('internal catalogue fields are never exposed (' + cfg.hidden.join(', ') + ')', function () {\n        var items = cfg.listKey ? (d[cfg.listKey] || []) : [d[cfg.itemKey] || {}];\n        items.forEach(function (x) { cfg.hidden.forEach(function (k) { pm.expect(x, k).to.not.have.property(k); }); });\n      });\n    }\n    H.check('data is exactly the expected response (every field and value)', function () { pm.expect(d).to.eql(expected); });\n  };\n  H.bad = function (pattern) {\n    H.check('Status code is 400', function () { pm.response.to.have.status(400); });\n    H.check('success is false and no data is returned', function () { pm.expect(json.success).to.eql(false); pm.expect(json).to.not.have.property('data'); });\n    H.check('message explains the rejection', function () { pm.expect(json.message).to.be.a('string'); pm.expect(json.message).to.match(pattern); });\n  };\n  H.notFound = function (message) {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('success false, message \"' + message + '\", no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(message); pm.expect(json).to.not.have.property('data'); });\n  };\n  H.noRoute = function () {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('answered by the application 404 handler (no such route exists)', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.match(/^Route .* not found$/); pm.expect(json).to.not.have.property('data'); });\n  };\n  return H;\n})",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Baselines",
+   "item": [
+    {
+     "name": "A01 Seller login (used only for the existing-module baselines)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"baseProducts\", \"baseOverview\", \"taxonomySnapshot\", \"firstSnapshot\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Baseline - fingerprint of every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "if (!H.failed()) pm.environment.set('baseProducts', JSON.stringify(list.map(H.fingerprint).sort()));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A03 Baseline - seller dashboard overview",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard statistics present', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "if (!H.failed()) pm.environment.set('baseOverview', H.overview(d));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A04 Baseline - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('Stage 1 taxonomy still has 9 groups and 51 entries', function () { const g = json.data.groups; pm.expect(g.length).to.eql(9); pm.expect(g.reduce(function (n, x) { return n + x.items.length; }, 0)).to.eql(51); });",
+         "if (!H.failed()) pm.environment.set('taxonomySnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Options",
+   "item": [
+    {
+     "name": "O01 Car rental options - exact static content",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Car rental options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"vehicleCategories\": [{\"key\": \"hatchback\", \"label\": \"Hatchback\"}, {\"key\": \"sedan\", \"label\": \"Sedan\"}, {\"key\": \"suv\", \"label\": \"SUV\"}, {\"key\": \"luxury\", \"label\": \"Luxury Car\"}, {\"key\": \"bike\", \"label\": \"Bike\"}], \"serviceTypes\": [{\"key\": \"selfDrive\", \"label\": \"Self Drive\", \"priceUnit\": \"perDay\"}, {\"key\": \"chauffeur\", \"label\": \"Chauffeur Drive\", \"priceUnit\": \"perDay\"}, {\"key\": \"airportTransfer\", \"label\": \"Airport Transfer\", \"priceUnit\": \"perTrip\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Total price: lowest first\"}, {\"key\": \"nameAsc\", \"label\": \"Vehicle: A to Z\"}], \"days\": {\"min\": 1, \"max\": 30, \"default\": 1}, \"defaults\": {\"days\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"self-drive-cars\", \"label\": \"Self Drive Cars\", \"filter\": {\"serviceType\": \"selfDrive\"}}, {\"taxonomyKey\": \"chauffeur-drive\", \"label\": \"Chauffeur Drive\", \"filter\": {\"serviceType\": \"chauffeur\"}}, {\"taxonomyKey\": \"airport-transfers\", \"label\": \"Airport Transfers\", \"filter\": {\"serviceType\": \"airportTransfer\"}}, {\"taxonomyKey\": \"luxury-cars\", \"label\": \"Luxury Cars\", \"filter\": {\"vehicleCategory\": \"luxury\"}}, {\"taxonomyKey\": \"suvs\", \"label\": \"SUVs\", \"filter\": {\"vehicleCategory\": \"suv\"}}, {\"taxonomyKey\": \"bike-rentals\", \"label\": \"Bike Rentals\", \"filter\": {\"vehicleCategory\": \"bike\"}}], \"pricing\": {\"currency\": \"INR\", \"taxesFeesAndDepositsIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "check('every category maps an entry of the Stage 1 taxonomy group \"car-rentals\", in order', function () { const g = JSON.parse(env('taxonomySnapshot')).data.groups.filter(function (x) { return x.key === \"car-rentals\"; })[0]; pm.expect((json.data.categories || []).map(function (c) { return [c.taxonomyKey, c.label]; })).to.eql(g.items.map(function (i) { return [i.key, i.label]; })); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/options",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "options"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "O02 Options identical with a token and stray parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Car rental options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"vehicleCategories\": [{\"key\": \"hatchback\", \"label\": \"Hatchback\"}, {\"key\": \"sedan\", \"label\": \"Sedan\"}, {\"key\": \"suv\", \"label\": \"SUV\"}, {\"key\": \"luxury\", \"label\": \"Luxury Car\"}, {\"key\": \"bike\", \"label\": \"Bike\"}], \"serviceTypes\": [{\"key\": \"selfDrive\", \"label\": \"Self Drive\", \"priceUnit\": \"perDay\"}, {\"key\": \"chauffeur\", \"label\": \"Chauffeur Drive\", \"priceUnit\": \"perDay\"}, {\"key\": \"airportTransfer\", \"label\": \"Airport Transfer\", \"priceUnit\": \"perTrip\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Total price: lowest first\"}, {\"key\": \"nameAsc\", \"label\": \"Vehicle: A to Z\"}], \"days\": {\"min\": 1, \"max\": 30, \"default\": 1}, \"defaults\": {\"days\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"self-drive-cars\", \"label\": \"Self Drive Cars\", \"filter\": {\"serviceType\": \"selfDrive\"}}, {\"taxonomyKey\": \"chauffeur-drive\", \"label\": \"Chauffeur Drive\", \"filter\": {\"serviceType\": \"chauffeur\"}}, {\"taxonomyKey\": \"airport-transfers\", \"label\": \"Airport Transfers\", \"filter\": {\"serviceType\": \"airportTransfer\"}}, {\"taxonomyKey\": \"luxury-cars\", \"label\": \"Luxury Cars\", \"filter\": {\"vehicleCategory\": \"luxury\"}}, {\"taxonomyKey\": \"suvs\", \"label\": \"SUVs\", \"filter\": {\"vehicleCategory\": \"suv\"}}, {\"taxonomyKey\": \"bike-rentals\", \"label\": \"Bike Rentals\", \"filter\": {\"vehicleCategory\": \"bike\"}}], \"pricing\": {\"currency\": \"INR\", \"taxesFeesAndDepositsIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/options?x=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "options"
+       ],
+       "query": [
+        {
+         "key": "x",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Search - matching",
+   "item": [
+    {
+     "name": "S01 Bengaluru, 3 days - fixture precondition",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 3, \"serviceType\": null, \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000005\", \"vehicleName\": \"Demo Airport Cab\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"airportTransfer\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"cng\", \"rate\": {\"rate\": 1200, \"discountRate\": null, \"effectiveRate\": 1200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"trip\"}, \"days\": 3, \"totalPrice\": 1200}, {\"_id\": \"66f1a0000000000000000001\", \"vehicleName\": \"Demo Hatchback\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"hatchback\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"manual\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 1500, \"discountRate\": 1350, \"effectiveRate\": 1350, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 4050}, {\"_id\": \"66f1a0000000000000000002\", \"vehicleName\": \"Demo Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 2200, \"discountRate\": null, \"effectiveRate\": 2200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 6600}, {\"_id\": \"66f1a0000000000000000003\", \"vehicleName\": \"Demo SUV\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"suv\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 7, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 3000, \"discountRate\": 2700, \"effectiveRate\": 2700, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 8100}, {\"_id\": \"66f1a0000000000000000004\", \"vehicleName\": \"Demo Sedan with Driver\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 3500, \"discountRate\": null, \"effectiveRate\": 3500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 10500}, {\"_id\": \"66f1a0000000000000000006\", \"vehicleName\": \"Demo Luxury Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"luxury\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 9000, \"discountRate\": 8100, \"effectiveRate\": 8100, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 24300}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 6, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "check('per-day offers total rate x 3; the airport transfer is one trip', function () { json.data.cars.forEach(function (c) { pm.expect(c.totalPrice).to.eql(c.rate.per === 'trip' ? c.rate.effectiveRate : c.rate.effectiveRate * 3); }); });",
+         "if (!H.failed()) pm.environment.set('firstSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S02 City in any case, default 1 day",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 1, \"serviceType\": null, \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000005\", \"vehicleName\": \"Demo Airport Cab\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"airportTransfer\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"cng\", \"rate\": {\"rate\": 1200, \"discountRate\": null, \"effectiveRate\": 1200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"trip\"}, \"days\": 1, \"totalPrice\": 1200}, {\"_id\": \"66f1a0000000000000000001\", \"vehicleName\": \"Demo Hatchback\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"hatchback\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"manual\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 1500, \"discountRate\": 1350, \"effectiveRate\": 1350, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 1, \"totalPrice\": 1350}, {\"_id\": \"66f1a0000000000000000002\", \"vehicleName\": \"Demo Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 2200, \"discountRate\": null, \"effectiveRate\": 2200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 1, \"totalPrice\": 2200}, {\"_id\": \"66f1a0000000000000000003\", \"vehicleName\": \"Demo SUV\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"suv\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 7, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 3000, \"discountRate\": 2700, \"effectiveRate\": 2700, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 1, \"totalPrice\": 2700}, {\"_id\": \"66f1a0000000000000000004\", \"vehicleName\": \"Demo Sedan with Driver\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 3500, \"discountRate\": null, \"effectiveRate\": 3500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 1, \"totalPrice\": 3500}, {\"_id\": \"66f1a0000000000000000006\", \"vehicleName\": \"Demo Luxury Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"luxury\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 9000, \"discountRate\": 8100, \"effectiveRate\": 8100, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 1, \"totalPrice\": 8100}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 6, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=BENGALURU&pickupDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "BENGALURU"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S03 serviceType=selfDrive",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 3, \"serviceType\": \"selfDrive\", \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000001\", \"vehicleName\": \"Demo Hatchback\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"hatchback\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"manual\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 1500, \"discountRate\": 1350, \"effectiveRate\": 1350, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 4050}, {\"_id\": \"66f1a0000000000000000002\", \"vehicleName\": \"Demo Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 2200, \"discountRate\": null, \"effectiveRate\": 2200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 6600}, {\"_id\": \"66f1a0000000000000000003\", \"vehicleName\": \"Demo SUV\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"suv\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 7, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 3000, \"discountRate\": 2700, \"effectiveRate\": 2700, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 8100}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=3&serviceType=selfDrive",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "3"
+        },
+        {
+         "key": "serviceType",
+         "value": "selfDrive"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S04 serviceType=chauffeur",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 3, \"serviceType\": \"chauffeur\", \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000004\", \"vehicleName\": \"Demo Sedan with Driver\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 3500, \"discountRate\": null, \"effectiveRate\": 3500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 10500}, {\"_id\": \"66f1a0000000000000000006\", \"vehicleName\": \"Demo Luxury Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"luxury\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 9000, \"discountRate\": 8100, \"effectiveRate\": 8100, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 24300}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=3&serviceType=chauffeur",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "3"
+        },
+        {
+         "key": "serviceType",
+         "value": "chauffeur"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S05 serviceType=airportTransfer (per trip)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 3, \"serviceType\": \"airportTransfer\", \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000005\", \"vehicleName\": \"Demo Airport Cab\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"airportTransfer\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"cng\", \"rate\": {\"rate\": 1200, \"discountRate\": null, \"effectiveRate\": 1200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"trip\"}, \"days\": 3, \"totalPrice\": 1200}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=3&serviceType=airportTransfer",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "3"
+        },
+        {
+         "key": "serviceType",
+         "value": "airportTransfer"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S06 vehicleCategory=suv",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 3, \"serviceType\": null, \"vehicleCategory\": \"suv\", \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000003\", \"vehicleName\": \"Demo SUV\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"suv\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 7, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 3000, \"discountRate\": 2700, \"effectiveRate\": 2700, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 8100}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=3&vehicleCategory=suv",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "3"
+        },
+        {
+         "key": "vehicleCategory",
+         "value": "suv"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S07 Goa bikes and cars, 7 days (zero-unit Jeep excluded)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"goa\", \"pickupDate\": \"2027-12-20\", \"days\": 7, \"serviceType\": null, \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000007\", \"vehicleName\": \"Demo Scooter\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"bike\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\"}, \"seats\": 2, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 500, \"discountRate\": null, \"effectiveRate\": 500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 7, \"totalPrice\": 3500}, {\"_id\": \"66f1a0000000000000000009\", \"vehicleName\": \"Demo Hatchback\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"hatchback\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\"}, \"seats\": 5, \"transmission\": \"manual\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 1400, \"discountRate\": null, \"effectiveRate\": 1400, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 7, \"totalPrice\": 9800}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Goa&pickupDate=2027-12-20&days=7",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-20"
+        },
+        {
+         "key": "days",
+         "value": "7"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S08 Goa bike rentals",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"goa\", \"pickupDate\": \"2027-12-20\", \"days\": 1, \"serviceType\": null, \"vehicleCategory\": \"bike\", \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000007\", \"vehicleName\": \"Demo Scooter\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"bike\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Goa\", \"slug\": \"goa\"}, \"seats\": 2, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 500, \"discountRate\": null, \"effectiveRate\": 500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 1, \"totalPrice\": 500}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Goa&pickupDate=2027-12-20&vehicleCategory=bike",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Goa"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-20"
+        },
+        {
+         "key": "vehicleCategory",
+         "value": "bike"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S09 Chennai (inactive SUV excluded)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"chennai\", \"pickupDate\": \"2027-12-15\", \"days\": 1, \"serviceType\": null, \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a000000000000000000b\", \"vehicleName\": \"Demo Airport Cab\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"airportTransfer\", \"city\": {\"name\": \"Chennai\", \"slug\": \"chennai\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"cng\", \"rate\": {\"rate\": 1100, \"discountRate\": null, \"effectiveRate\": 1100, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"trip\"}, \"days\": 1, \"totalPrice\": 1100}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Chennai&pickupDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Chennai"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S10 A city with no cars is an empty 200",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"mysuru\", \"pickupDate\": \"2027-12-15\", \"days\": 1, \"serviceType\": null, \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 0, \"totalPages\": 0}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Mysuru&pickupDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Mysuru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S11 30 days (maximum)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 30, \"serviceType\": null, \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000005\", \"vehicleName\": \"Demo Airport Cab\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"airportTransfer\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"cng\", \"rate\": {\"rate\": 1200, \"discountRate\": null, \"effectiveRate\": 1200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"trip\"}, \"days\": 30, \"totalPrice\": 1200}, {\"_id\": \"66f1a0000000000000000001\", \"vehicleName\": \"Demo Hatchback\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"hatchback\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"manual\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 1500, \"discountRate\": 1350, \"effectiveRate\": 1350, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 30, \"totalPrice\": 40500}, {\"_id\": \"66f1a0000000000000000002\", \"vehicleName\": \"Demo Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 2200, \"discountRate\": null, \"effectiveRate\": 2200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 30, \"totalPrice\": 66000}, {\"_id\": \"66f1a0000000000000000003\", \"vehicleName\": \"Demo SUV\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"suv\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 7, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 3000, \"discountRate\": 2700, \"effectiveRate\": 2700, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 30, \"totalPrice\": 81000}, {\"_id\": \"66f1a0000000000000000004\", \"vehicleName\": \"Demo Sedan with Driver\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 3500, \"discountRate\": null, \"effectiveRate\": 3500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 30, \"totalPrice\": 105000}, {\"_id\": \"66f1a0000000000000000006\", \"vehicleName\": \"Demo Luxury Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"luxury\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 9000, \"discountRate\": 8100, \"effectiveRate\": 8100, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 30, \"totalPrice\": 243000}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 6, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=30",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "30"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Search - order and paging",
+   "item": [
+    {
+     "name": "P01 sort=nameAsc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 3, \"serviceType\": null, \"vehicleCategory\": null, \"sort\": \"nameAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000005\", \"vehicleName\": \"Demo Airport Cab\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"airportTransfer\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"cng\", \"rate\": {\"rate\": 1200, \"discountRate\": null, \"effectiveRate\": 1200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"trip\"}, \"days\": 3, \"totalPrice\": 1200}, {\"_id\": \"66f1a0000000000000000001\", \"vehicleName\": \"Demo Hatchback\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"hatchback\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"manual\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 1500, \"discountRate\": 1350, \"effectiveRate\": 1350, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 4050}, {\"_id\": \"66f1a0000000000000000006\", \"vehicleName\": \"Demo Luxury Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"luxury\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 9000, \"discountRate\": 8100, \"effectiveRate\": 8100, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 24300}, {\"_id\": \"66f1a0000000000000000003\", \"vehicleName\": \"Demo SUV\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"suv\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 7, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 3000, \"discountRate\": 2700, \"effectiveRate\": 2700, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 8100}, {\"_id\": \"66f1a0000000000000000002\", \"vehicleName\": \"Demo Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 5, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 2200, \"discountRate\": null, \"effectiveRate\": 2200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 6600}, {\"_id\": \"66f1a0000000000000000004\", \"vehicleName\": \"Demo Sedan with Driver\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 3500, \"discountRate\": null, \"effectiveRate\": 3500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 10500}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 6, \"totalPages\": 1}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=3&sort=nameAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "3"
+        },
+        {
+         "key": "sort",
+         "value": "nameAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P02 Paging - page 2 of 4-per-page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Cars fetched successfully\", {\"search\": {\"city\": \"bengaluru\", \"pickupDate\": \"2027-12-15\", \"days\": 3, \"serviceType\": null, \"vehicleCategory\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"cars\": [{\"_id\": \"66f1a0000000000000000004\", \"vehicleName\": \"Demo Sedan with Driver\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 3500, \"discountRate\": null, \"effectiveRate\": 3500, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 10500}, {\"_id\": \"66f1a0000000000000000006\", \"vehicleName\": \"Demo Luxury Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"luxury\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 9000, \"discountRate\": 8100, \"effectiveRate\": 8100, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 3, \"totalPrice\": 24300}], \"pagination\": {\"page\": 2, \"limit\": 4, \"total\": 6, \"totalPages\": 2}}, {\"listKey\": \"cars\", \"itemKey\": null, \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=3&limit=4&page=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "3"
+        },
+        {
+         "key": "limit",
+         "value": "4"
+        },
+        {
+         "key": "page",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Car detail",
+   "item": [
+    {
+     "name": "D01 Detail - per-day offer, default 1 day",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Car fetched successfully\", {\"dataSource\": \"internal-catalog\", \"car\": {\"_id\": \"66f1a0000000000000000003\", \"vehicleName\": \"Demo SUV\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"suv\", \"serviceType\": \"selfDrive\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 7, \"transmission\": \"automatic\", \"fuelType\": \"diesel\", \"rate\": {\"rate\": 3000, \"discountRate\": 2700, \"effectiveRate\": 2700, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 1, \"totalPrice\": 2700}}, {\"listKey\": null, \"itemKey\": \"car\", \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/66f1a0000000000000000003",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "66f1a0000000000000000003"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Detail - per-day offer, 5 days",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Car fetched successfully\", {\"dataSource\": \"internal-catalog\", \"car\": {\"_id\": \"66f1a0000000000000000006\", \"vehicleName\": \"Demo Luxury Sedan\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"luxury\", \"serviceType\": \"chauffeur\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"petrol\", \"rate\": {\"rate\": 9000, \"discountRate\": 8100, \"effectiveRate\": 8100, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"day\"}, \"days\": 5, \"totalPrice\": 40500}}, {\"listKey\": null, \"itemKey\": \"car\", \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/66f1a0000000000000000006?days=5",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "66f1a0000000000000000006"
+       ],
+       "query": [
+        {
+         "key": "days",
+         "value": "5"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Detail - per-trip offer ignores days",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Car fetched successfully\", {\"dataSource\": \"internal-catalog\", \"car\": {\"_id\": \"66f1a0000000000000000005\", \"vehicleName\": \"Demo Airport Cab\", \"providerName\": \"Demo Car Rentals\", \"vehicleCategory\": \"sedan\", \"serviceType\": \"airportTransfer\", \"city\": {\"name\": \"Bengaluru\", \"slug\": \"bengaluru\"}, \"seats\": 4, \"transmission\": \"automatic\", \"fuelType\": \"cng\", \"rate\": {\"rate\": 1200, \"discountRate\": null, \"effectiveRate\": 1200, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"trip\"}, \"days\": 5, \"totalPrice\": 1200}}, {\"listKey\": null, \"itemKey\": \"car\", \"hidden\": [\"unitsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"priceUnit\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/66f1a0000000000000000005?days=5",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "66f1a0000000000000000005"
+       ],
+       "query": [
+        {
+         "key": "days",
+         "value": "5"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D04 Inactive offer is not found",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Car not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/66f1a000000000000000000a",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "66f1a000000000000000000a"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D05 Well-formed unknown id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Car not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/66f1a00000000000000000ff",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "66f1a00000000000000000ff"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D06 Malformed id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Invalid car id$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "not-an-id"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D07 days=31",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^days must be a whole number between 1 and 30$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/66f1a0000000000000000001?days=31",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "66f1a0000000000000000001"
+       ],
+       "query": [
+        {
+         "key": "days",
+         "value": "31"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Invalid requests and absent write routes",
+   "item": [
+    {
+     "name": "X01 No parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Missing required parameter\\(s\\): city, pickupDate$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X02 City with digits",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^city must be a place name of letters, spaces or hyphens \\(at most 60 characters\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru1&pickupDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru1"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X03 Past pickupDate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^pickupDate must not be in the past \\(today is \\d{4}-\\d{2}-\\d{2} in Asia\\/Kolkata\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2020-01-01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2020-01-01"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X04 Impossible pickupDate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^pickupDate must be a real date in YYYY-MM-DD format$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-13-01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-13-01"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X05 days=0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^days must be a whole number between 1 and 30$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X06 serviceType=taxi",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^serviceType must be one of: selfDrive, chauffeur, airportTransfer$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&serviceType=taxi",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "serviceType",
+         "value": "taxi"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X07 vehicleCategory=truck",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^vehicleCategory must be one of: hatchback, sedan, suv, luxury, bike$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&vehicleCategory=truck",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "vehicleCategory",
+         "value": "truck"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X08 sort=seatsDesc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^sort must be one of: priceAsc, nameAsc$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&sort=seatsDesc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "sort",
+         "value": "seatsDesc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X09 Unsupported parameter (no licence or deposit handling)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): licenceNumber\\./);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&licenceNumber=X1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "licenceNumber",
+         "value": "X1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X10 No write route - POST /api/travel/cars/search",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"city\": \"Goa\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X11 No write route - PUT /api/travel/cars/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/66f1a0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "66f1a0000000000000000001"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"rate\": 1\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X12 No write route - DELETE /api/travel/cars/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/66f1a0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "66f1a0000000000000000001"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X13 No such path - GET /api/travel/cars",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Untouched proof",
+   "item": [
+    {
+     "name": "Z01 Untouched - every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('every seller product unchanged since the start', function () { pm.expect(JSON.stringify((json.data || []).map(H.fingerprint).sort())).to.eql(env('baseProducts')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z02 Untouched - seller dashboard overview (orders, revenue, payments, stock, views)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('dashboard figures identical to the start', function () { pm.expect(H.overview(json.data)).to.eql(env('baseOverview')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z03 Untouched - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('byte-identical to the start', function () { pm.expect(JSON.stringify(json)).to.eql(env('taxonomySnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z04 S01 Bengaluru search unchanged after every request above",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('response identical to the first request of this suite (nothing was created, changed or removed)', function () { pm.expect(JSON.stringify(json)).to.eql(env('firstSnapshot')); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('TRAVEL STAGE 7 COMPLETE. Read-only; may be rerun until 2027-12-15 (Asia/Kolkata).');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/cars/search?city=Bengaluru&pickupDate=2027-12-15&days=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "cars",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "city",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "pickupDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "days",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

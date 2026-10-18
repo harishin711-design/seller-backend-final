@@ -1,0 +1,2425 @@
+{
+  "info": {
+    "_postman_id": "5fd90c88-1b85-45ad-96ab-76e9d6686eaf",
+    "name": "Phase 21 \u2014 Stage 2 (Advertisement categoryLevel, primary path)",
+    "description": "Prepared by Claude for the user to run; not executed by Claude. Reuses the Stage 1 fixture products (creates no products). Creates 4 advertisements (1 removed by L6). Run from D:\\e-com\\seller-backend-final.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "0 Setup & fixture discovery",
+      "item": [
+        {
+          "name": "00 Seller login (prerequisite)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const r = pm.response.json();",
+                  "pm.test('token received', function () { pm.expect(r.token).to.be.a('string'); });",
+                  "if (r.token) pm.environment.set('token', r.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/login",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "01 Discover Electronics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_electronicsId = list.find(function (d) { return d.name === \"Electronics\"; });",
+                  "pm.test(\"found Electronics\", function () { pm.expect(h_electronicsId).to.exist; });",
+                  "if (h_electronicsId) pm.environment.set(\"electronicsId\", h_electronicsId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/categories",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "02 Discover subcategories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_mobileSubId = list.find(function (d) { return d.name === \"Mobile & Accessories\"; });",
+                  "pm.test(\"found Mobile & Accessories\", function () { pm.expect(h_mobileSubId).to.exist; });",
+                  "if (h_mobileSubId) pm.environment.set(\"mobileSubId\", h_mobileSubId._id);",
+                  "const h_laptopsSubId = list.find(function (d) { return d.name === \"Laptops & Accessories\"; });",
+                  "pm.test(\"found Laptops & Accessories\", function () { pm.expect(h_laptopsSubId).to.exist; });",
+                  "if (h_laptopsSubId) pm.environment.set(\"laptopsSubId\", h_laptopsSubId._id);",
+                  "const h_camerasSubId = list.find(function (d) { return d.name === \"Cameras\"; });",
+                  "pm.test(\"found Cameras\", function () { pm.expect(h_camerasSubId).to.exist; });",
+                  "if (h_camerasSubId) pm.environment.set(\"camerasSubId\", h_camerasSubId._id);",
+                  "const h_wearablesSubId = list.find(function (d) { return d.name === \"Wearables\"; });",
+                  "pm.test(\"found Wearables\", function () { pm.expect(h_wearablesSubId).to.exist; });",
+                  "if (h_wearablesSubId) pm.environment.set(\"wearablesSubId\", h_wearablesSubId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subcategories?categoryId={{electronicsId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subcategories"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "03 Discover Mobile & Accessories leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_mobilePhoneLeafId = list.find(function (d) { return d.name === \"Mobile Phone\"; });",
+                  "pm.test(\"found Mobile Phone\", function () { pm.expect(h_mobilePhoneLeafId).to.exist; });",
+                  "if (h_mobilePhoneLeafId) pm.environment.set(\"mobilePhoneLeafId\", h_mobilePhoneLeafId._id);",
+                  "const h_chargersLeafId = list.find(function (d) { return d.name === \"Chargers\"; });",
+                  "pm.test(\"found Chargers\", function () { pm.expect(h_chargersLeafId).to.exist; });",
+                  "if (h_chargersLeafId) pm.environment.set(\"chargersLeafId\", h_chargersLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{mobileSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "04 Discover Laptops & Accessories leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_laptopBagsLeafId = list.find(function (d) { return d.name === \"Laptop Bags\"; });",
+                  "pm.test(\"found Laptop Bags\", function () { pm.expect(h_laptopBagsLeafId).to.exist; });",
+                  "if (h_laptopBagsLeafId) pm.environment.set(\"laptopBagsLeafId\", h_laptopBagsLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{laptopsSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "05 Discover Cameras leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_cameraLensLeafId = list.find(function (d) { return d.name === \"Camera Lens\"; });",
+                  "pm.test(\"found Camera Lens\", function () { pm.expect(h_cameraLensLeafId).to.exist; });",
+                  "if (h_cameraLensLeafId) pm.environment.set(\"cameraLensLeafId\", h_cameraLensLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{camerasSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{camerasSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "06 Discover Wearables leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_smartWatchesLeafId = list.find(function (d) { return d.name === \"Smart Watches\"; });",
+                  "pm.test(\"found Smart Watches\", function () { pm.expect(h_smartWatchesLeafId).to.exist; });",
+                  "if (h_smartWatchesLeafId) pm.environment.set(\"smartWatchesLeafId\", h_smartWatchesLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{wearablesSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{wearablesSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "07 Discover Stage 1 fixture products (exactly one each) and verify their paths",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const E = pm.environment.get('electronicsId');",
+                  "function one(name, envVar, check) {",
+                  "  const hits = list.filter(function (p) { return p.name === name; });",
+                  "  pm.test('exactly one fixture named ' + name, function () { pm.expect(hits.length).to.eql(1); });",
+                  "  const p = hits[0];",
+                  "  if (p) { pm.environment.set(envVar, p._id); pm.test(name + ' has the expected Stage 1 path', function () { pm.expect(p.categoryId).to.eql(E); check(p); }); }",
+                  "}",
+                  "one('iPhone 15 Plus (Phase 21 S1)', 'iphoneProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subSubCategory'); pm.expect(p.subcategoryId).to.eql(pm.environment.get('mobileSubId')); pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('mobilePhoneLeafId')); });",
+                  "one('Apple Watch Series 9 (Phase 21 S1)', 'watchProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subSubCategory'); pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('smartWatchesLeafId')); });",
+                  "one('ASUS Zenbook 14 OLED (Phase 21 S1)', 'laptopProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subcategory'); pm.expect(p.subcategoryId).to.eql(pm.environment.get('laptopsSubId')); pm.expect(p.subSubCategoryId).to.eql(null); });",
+                  "one('Canon EOS R50 (Phase 21 S1)', 'cameraProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subcategory'); pm.expect(p.subcategoryId).to.eql(pm.environment.get('camerasSubId')); pm.expect(p.subSubCategoryId).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/my",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "my"
+              ]
+            },
+            "description": "Reuses the Stage 1 fixtures; creates nothing."
+          }
+        },
+        {
+          "name": "08 Baseline \u2014 no non-removed advertisement exists on the fixture products yet",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const ads = pm.response.json().data || [];",
+                  "const ids = ['iphoneProductId','watchProductId','laptopProductId','cameraProductId'].map(function (k) { return pm.environment.get(k); });",
+                  "const onFixtures = ads.filter(function (a) { const pid = a.productId && a.productId._id ? a.productId._id : a.productId; return ids.indexOf(pid) !== -1; });",
+                  "pm.test('no active/paused ads on fixture products before Stage 2', function () { pm.expect(onFixtures.length).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Create (primary path)",
+      "item": [
+        {
+          "name": "A1 Create ad \u2014 leaf-level iPhone, no categoryLevel sent (legacy request shape)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement created successfully\"); });",
+                  "const a = __json.data || {};",
+                  "pm.test('categoryLevel = subSubCategory', function () { pm.expect(a.categoryLevel).to.eql('subSubCategory'); });",
+                  "pm.test('sourceLink = primary', function () { pm.expect(a.sourceLink).to.eql('primary'); });",
+                  "pm.test('categoryLinkId = null', function () { pm.expect(a.categoryLinkId).to.eql(null); });",
+                  "pm.test('status = active', function () { pm.expect(a.status).to.eql('active'); });",
+                  "pm.test('subSubCategoryId = product leaf', function () { pm.expect(a.subSubCategoryId).to.eql(pm.environment.get('mobilePhoneLeafId')); });",
+                  "if (a._id) pm.environment.set('iphoneAdId', a._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{iphoneProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{mobilePhoneLeafId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A2 Create ad \u2014 subcategory-level laptop, no subSubCategoryId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement created successfully\"); });",
+                  "const a = __json.data || {};",
+                  "pm.test('categoryLevel = subcategory', function () { pm.expect(a.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('sourceLink = primary', function () { pm.expect(a.sourceLink).to.eql('primary'); });",
+                  "pm.test('categoryLinkId = null', function () { pm.expect(a.categoryLinkId).to.eql(null); });",
+                  "pm.test('status = active', function () { pm.expect(a.status).to.eql('active'); });",
+                  "pm.test('subSubCategoryId = null', function () { pm.expect(a.subSubCategoryId).to.eql(null); });",
+                  "if (a._id) pm.environment.set('laptopAdId', a._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A3 Create ad \u2014 subcategory-level camera, no subSubCategoryId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement created successfully\"); });",
+                  "const a = __json.data || {};",
+                  "pm.test('categoryLevel = subcategory', function () { pm.expect(a.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('sourceLink = primary', function () { pm.expect(a.sourceLink).to.eql('primary'); });",
+                  "pm.test('categoryLinkId = null', function () { pm.expect(a.categoryLinkId).to.eql(null); });",
+                  "pm.test('status = active', function () { pm.expect(a.status).to.eql('active'); });",
+                  "pm.test('subSubCategoryId = null', function () { pm.expect(a.subSubCategoryId).to.eql(null); });",
+                  "if (a._id) pm.environment.set('cameraAdId', a._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{camerasSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{cameraProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A4 Create ad \u2014 client-sent sourceLink/categoryLinkId are ignored (server stores primary/null)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement created successfully\"); });",
+                  "const a = __json.data || {};",
+                  "pm.test('categoryLevel = subcategory', function () { pm.expect(a.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('sourceLink = primary', function () { pm.expect(a.sourceLink).to.eql('primary'); });",
+                  "pm.test('categoryLinkId = null', function () { pm.expect(a.categoryLinkId).to.eql(null); });",
+                  "pm.test('status = active', function () { pm.expect(a.status).to.eql('active'); });",
+                  "pm.test('subSubCategoryId = null', function () { pm.expect(a.subSubCategoryId).to.eql(null); });",
+                  "if (a._id) pm.environment.set('laptopAd2Id', a._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "sourceLink",
+                  "value": "secondary",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLinkId",
+                  "value": "{{nonexistentObjectId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Request validation",
+      "item": [
+        {
+          "name": "V1 Invalid categoryLevel (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"categoryLevel must be either \\\"subSubCategory\\\" or \\\"subcategory\\\"\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "leaf",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "V2 Subcategory-level ad with a leaf id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"subSubCategoryId must not be provided when categoryLevel is subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{laptopBagsLeafId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "V3 Subcategory-level ad missing subcategoryId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Please provide categoryId, subcategoryId, productId, adType and description\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "V4 Subcategory-level ad with malformed productId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid categoryId, subcategoryId or productId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "not-an-object-id",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "V5 Leaf-level iPhone ad omitting subSubCategoryId (400, Phase 20 message unchanged)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Please provide categoryId, subcategoryId, subSubCategoryId, productId, adType and description\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{iphoneProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "V6 Subcategory-level ad without a media file (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Please upload one media file (image or video)\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Hierarchy validation",
+      "item": [
+        {
+          "name": "H1 Genuine leaf mismatch \u2014 Smart Watches leaf under Mobile & Accessories (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This sub-subcategory does not belong to the selected subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{iphoneProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{smartWatchesLeafId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "H2 Subcategory level \u2014 nonexistent category (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{nonexistentObjectId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "H3 Subcategory level \u2014 nonexistent subcategory (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This subcategory does not belong to the selected category\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{nonexistentObjectId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            },
+            "description": "Only Electronics exists after the reset, so a real subcategory under a different real category cannot be constructed."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Product path mismatch (Phase 20 message)",
+      "item": [
+        {
+          "name": "P1 iPhone ad with a different VALID leaf (Chargers) \u2014 product path mismatch (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product's category, subcategory and sub-subcategory must match the submitted values\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{iphoneProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{chargersLeafId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P2 Leaf-level iPhone submitted at subcategory level \u2014 mismatch (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product's category, subcategory and sub-subcategory must match the submitted values\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{iphoneProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P3 Subcategory-level laptop submitted under Cameras \u2014 mismatch (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product's category, subcategory and sub-subcategory must match the submitted values\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{camerasSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P4 REGRESSION \u2014 subcategory-level laptop submitted at leaf level (was 500, now 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product's category, subcategory and sub-subcategory must match the submitted values\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{laptopBagsLeafId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P5 REGRESSION \u2014 subcategory-level camera submitted at leaf level (was 500, now 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product's category, subcategory and sub-subcategory must match the submitted values\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{camerasSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{cameraProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{cameraLensLeafId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 Ownership & auth",
+      "item": [
+        {
+          "name": "O1 Subcategory level \u2014 nonexistent productId (404, same non-leaking response as another seller's product)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{nonexistentObjectId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "O2 Create ad without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Not authorized, no token provided\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{laptopProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 2 test advertisement",
+                  "type": "text"
+                },
+                {
+                  "key": "categoryLevel",
+                  "value": "subcategory",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O3 Status update on a nonexistent advertisement (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{nonexistentObjectId}}/status",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{nonexistentObjectId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"paused\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "O4 Remove a nonexistent advertisement (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{nonexistentObjectId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{nonexistentObjectId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 List & status lifecycle",
+      "item": [
+        {
+          "name": "L1 List \u2014 all four new ads present with correct level/source fields",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const ads = pm.response.json().data || [];",
+                  "function byId(v) { return ads.find(function (a) { return a._id === pm.environment.get(v); }); }",
+                  "[['iphoneAdId','subSubCategory'],['laptopAdId','subcategory'],['cameraAdId','subcategory'],['laptopAd2Id','subcategory']].forEach(function (x) {",
+                  "  const a = byId(x[0]);",
+                  "  pm.test(x[0] + ' listed with categoryLevel ' + x[1] + ', primary, null link', function () {",
+                  "    pm.expect(a).to.exist; pm.expect(a.categoryLevel).to.eql(x[1]); pm.expect(a.sourceLink).to.eql('primary'); pm.expect(a.categoryLinkId).to.eql(null);",
+                  "    if (x[1] === 'subcategory') { pm.expect(a.subSubCategoryId).to.eql(null); }",
+                  "    pm.expect(a.productId && a.productId.name).to.be.a('string');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            }
+          }
+        },
+        {
+          "name": "L2 Pause the laptop ad",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement status updated successfully\"); });",
+                  "pm.test('paused', function () { pm.expect(__json.data.status).to.eql('paused'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{laptopAdId}}/status",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{laptopAdId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"paused\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "L3 List \u2014 paused subcategory-level ad still listed as paused",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const ads = pm.response.json().data || [];",
+                  "function byId(v) { return ads.find(function (a) { return a._id === pm.environment.get(v); }); }",
+                  "pm.test('laptop ad paused', function () { pm.expect(byId('laptopAdId').status).to.eql('paused'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            }
+          }
+        },
+        {
+          "name": "L4 Resume the laptop ad",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement status updated successfully\"); });",
+                  "pm.test('active', function () { pm.expect(__json.data.status).to.eql('active'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{laptopAdId}}/status",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{laptopAdId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "L5 Stage 1 regression \u2014 active subcategory-level ad blocks a laptop path change (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Cannot change this product's category path while an advertisement is using it\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{laptopProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{laptopProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subcategoryId\": \"{{camerasSubId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "L6 Remove the second laptop ad (from A4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement removed successfully\"); });",
+                  "pm.test('removed', function () { pm.expect(__json.data.status).to.eql('removed'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{laptopAd2Id}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{laptopAd2Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "L7 List \u2014 removed ad excluded, the other three still listed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const ads = pm.response.json().data || [];",
+                  "function byId(v) { return ads.find(function (a) { return a._id === pm.environment.get(v); }); }",
+                  "pm.test('removed ad not listed', function () { pm.expect(byId('laptopAd2Id')).to.not.exist; });",
+                  "pm.test('other three listed', function () { pm.expect(byId('iphoneAdId')).to.exist; pm.expect(byId('laptopAdId')).to.exist; pm.expect(byId('cameraAdId')).to.exist; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            }
+          }
+        },
+        {
+          "name": "L8 Reactivating a removed subcategory-level ad is refused (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This advertisement has been removed and cannot be reactivated\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{laptopAd2Id}}/status",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{laptopAd2Id}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "L9 Pause the camera ad (leaves a paused fixture)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement status updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{cameraAdId}}/status",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{cameraAdId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"paused\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

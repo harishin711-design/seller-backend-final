@@ -1,0 +1,2423 @@
+{
+  "info": {
+    "_postman_id": "2e4c6c13-9654-4299-a323-6a3edd3942d9",
+    "name": "Phase 21 \u2014 Stage 1 (Product categoryLevel + resulting-path validation + D2)",
+    "description": "Prepared by Claude for the user to run. Not executed by Claude. Creates 4 fixture products and 1 advertisement (soft-removed by D9). Run from D:\\e-com\\seller-backend-final so the media path resolves.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "0 Setup & discovery",
+      "item": [
+        {
+          "name": "00 Seller login (prerequisite)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const r = pm.response.json();",
+                  "pm.test('token received', function () { pm.expect(r.token).to.be.a('string'); });",
+                  "if (r.token) pm.environment.set('token', r.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/login",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "01 Discover Electronics category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const hit_electronicsId = list.find(function (d) { return d.name === \"Electronics\"; });",
+                  "pm.test(\"found Electronics\", function () { pm.expect(hit_electronicsId, \"Electronics not found\").to.exist; });",
+                  "if (hit_electronicsId) pm.environment.set(\"electronicsId\", hit_electronicsId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/categories",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "02 Discover Electronics subcategories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const hit_mobileSubId = list.find(function (d) { return d.name === \"Mobile & Accessories\"; });",
+                  "pm.test(\"found Mobile & Accessories\", function () { pm.expect(hit_mobileSubId, \"Mobile & Accessories not found\").to.exist; });",
+                  "if (hit_mobileSubId) pm.environment.set(\"mobileSubId\", hit_mobileSubId._id);",
+                  "const hit_laptopsSubId = list.find(function (d) { return d.name === \"Laptops & Accessories\"; });",
+                  "pm.test(\"found Laptops & Accessories\", function () { pm.expect(hit_laptopsSubId, \"Laptops & Accessories not found\").to.exist; });",
+                  "if (hit_laptopsSubId) pm.environment.set(\"laptopsSubId\", hit_laptopsSubId._id);",
+                  "const hit_camerasSubId = list.find(function (d) { return d.name === \"Cameras\"; });",
+                  "pm.test(\"found Cameras\", function () { pm.expect(hit_camerasSubId, \"Cameras not found\").to.exist; });",
+                  "if (hit_camerasSubId) pm.environment.set(\"camerasSubId\", hit_camerasSubId._id);",
+                  "const hit_wearablesSubId = list.find(function (d) { return d.name === \"Wearables\"; });",
+                  "pm.test(\"found Wearables\", function () { pm.expect(hit_wearablesSubId, \"Wearables not found\").to.exist; });",
+                  "if (hit_wearablesSubId) pm.environment.set(\"wearablesSubId\", hit_wearablesSubId._id);",
+                  "const hit_audioSubId = list.find(function (d) { return d.name === \"Audio\"; });",
+                  "pm.test(\"found Audio\", function () { pm.expect(hit_audioSubId, \"Audio not found\").to.exist; });",
+                  "if (hit_audioSubId) pm.environment.set(\"audioSubId\", hit_audioSubId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subcategories?categoryId={{electronicsId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subcategories"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "03 Discover Mobile & Accessories leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const hit_mobilePhoneLeafId = list.find(function (d) { return d.name === \"Mobile Phone\"; });",
+                  "pm.test(\"found Mobile Phone\", function () { pm.expect(hit_mobilePhoneLeafId, \"Mobile Phone not found\").to.exist; });",
+                  "if (hit_mobilePhoneLeafId) pm.environment.set(\"mobilePhoneLeafId\", hit_mobilePhoneLeafId._id);",
+                  "const hit_chargersLeafId = list.find(function (d) { return d.name === \"Chargers\"; });",
+                  "pm.test(\"found Chargers\", function () { pm.expect(hit_chargersLeafId, \"Chargers not found\").to.exist; });",
+                  "if (hit_chargersLeafId) pm.environment.set(\"chargersLeafId\", hit_chargersLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{mobileSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "04 Discover Wearables leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const hit_smartWatchesLeafId = list.find(function (d) { return d.name === \"Smart Watches\"; });",
+                  "pm.test(\"found Smart Watches\", function () { pm.expect(hit_smartWatchesLeafId, \"Smart Watches not found\").to.exist; });",
+                  "if (hit_smartWatchesLeafId) pm.environment.set(\"smartWatchesLeafId\", hit_smartWatchesLeafId._id);",
+                  "const hit_neckBandsLeafId = list.find(function (d) { return d.name === \"Neck bands\"; });",
+                  "pm.test(\"found Neck bands\", function () { pm.expect(hit_neckBandsLeafId, \"Neck bands not found\").to.exist; });",
+                  "if (hit_neckBandsLeafId) pm.environment.set(\"neckBandsLeafId\", hit_neckBandsLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{wearablesSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{wearablesSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "05 Discover Cameras leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const hit_cameraLensLeafId = list.find(function (d) { return d.name === \"Camera Lens\"; });",
+                  "pm.test(\"found Camera Lens\", function () { pm.expect(hit_cameraLensLeafId, \"Camera Lens not found\").to.exist; });",
+                  "if (hit_cameraLensLeafId) pm.environment.set(\"cameraLensLeafId\", hit_cameraLensLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{camerasSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{camerasSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 createProduct",
+      "item": [
+        {
+          "name": "C1 Create leaf-level iPhone 15 Plus (no categoryLevel sent)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product created successfully\"); });",
+                  "const d = __json.data || {};",
+                  "pm.test('categoryLevel defaults to subSubCategory', function () { pm.expect(d.categoryLevel).to.eql('subSubCategory'); });",
+                  "pm.test('stored under Mobile Phone', function () { pm.expect(d.subSubCategoryId).to.eql(pm.environment.get('mobilePhoneLeafId')); });",
+                  "if (d._id) pm.environment.set('iphoneProductId', d._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"iPhone 15 Plus (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{mobileSubId}}\",\n  \"quantity\": 25,\n  \"actualPrice\": 89900,\n  \"brand\": \"Apple\",\n  \"description\": \"Phase 21 Stage 1 fixture: iPhone 15 Plus\",\n  \"subsubcategoryId\": \"{{mobilePhoneLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C2 Create leaf-level Smart Watch (explicit categoryLevel=subSubCategory)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product created successfully\"); });",
+                  "const d = __json.data || {};",
+                  "pm.test('categoryLevel subSubCategory', function () { pm.expect(d.categoryLevel).to.eql('subSubCategory'); });",
+                  "pm.test('stored under Smart Watches', function () { pm.expect(d.subSubCategoryId).to.eql(pm.environment.get('smartWatchesLeafId')); });",
+                  "if (d._id) pm.environment.set('watchProductId', d._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Apple Watch Series 9 (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{wearablesSubId}}\",\n  \"quantity\": 15,\n  \"actualPrice\": 41900,\n  \"brand\": \"Apple\",\n  \"description\": \"Phase 21 Stage 1 fixture: Apple Watch Series 9\",\n  \"subsubcategoryId\": \"{{smartWatchesLeafId}}\",\n  \"categoryLevel\": \"subSubCategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C3 Create subcategory-level laptop (Laptops & Accessories)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product created successfully\"); });",
+                  "const d = __json.data || {};",
+                  "pm.test('categoryLevel subcategory', function () { pm.expect(d.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('no sub-subcategory stored', function () { pm.expect(d.subSubCategoryId).to.eql(null); });",
+                  "pm.test('stored under Laptops & Accessories', function () { pm.expect(d.subcategoryId).to.eql(pm.environment.get('laptopsSubId')); });",
+                  "if (d._id) pm.environment.set('laptopProductId', d._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"ASUS Zenbook 14 OLED (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{laptopsSubId}}\",\n  \"quantity\": 8,\n  \"actualPrice\": 99990,\n  \"brand\": \"ASUS\",\n  \"description\": \"Phase 21 Stage 1 fixture: ASUS Zenbook 14 OLED\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C4 Create subcategory-level camera (Cameras)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product created successfully\"); });",
+                  "const d = __json.data || {};",
+                  "pm.test('categoryLevel subcategory', function () { pm.expect(d.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('no sub-subcategory stored', function () { pm.expect(d.subSubCategoryId).to.eql(null); });",
+                  "if (d._id) pm.environment.set('cameraProductId', d._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Canon EOS R50 (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{camerasSubId}}\",\n  \"quantity\": 5,\n  \"actualPrice\": 72990,\n  \"brand\": \"Canon\",\n  \"description\": \"Phase 21 Stage 1 fixture: Canon EOS R50\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C5 Create \u2014 invalid categoryLevel value (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"categoryLevel must be either \\\"subSubCategory\\\" or \\\"subcategory\\\"\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Invalid level (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{laptopsSubId}}\",\n  \"quantity\": 10,\n  \"actualPrice\": 1000,\n  \"brand\": \"\",\n  \"description\": \"Phase 21 Stage 1 fixture: Invalid level\",\n  \"categoryLevel\": \"leaf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C6 Create \u2014 categoryLevel=subcategory with subsubcategoryId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"subsubcategoryId must not be provided when categoryLevel is subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Leaf not allowed (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{camerasSubId}}\",\n  \"quantity\": 10,\n  \"actualPrice\": 1000,\n  \"brand\": \"\",\n  \"description\": \"Phase 21 Stage 1 fixture: Leaf not allowed\",\n  \"subsubcategoryId\": \"{{cameraLensLeafId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C7 Create \u2014 subcategory level missing subcategoryId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Please provide productName, categoryId, subcategoryId, quantity and actualPrice\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Missing subcategory (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"quantity\": 10,\n  \"actualPrice\": 1000,\n  \"brand\": \"\",\n  \"description\": \"Phase 21 Stage 1 fixture: Missing subcategory\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C8 Create \u2014 default level missing subsubcategoryId (400, existing message)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Please provide productName, categoryId, subcategoryId, subsubcategoryId, quantity and actualPrice\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Missing leaf (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{mobileSubId}}\",\n  \"quantity\": 10,\n  \"actualPrice\": 1000,\n  \"brand\": \"\",\n  \"description\": \"Phase 21 Stage 1 fixture: Missing leaf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C9 Create \u2014 real leaf from another subcategory (Smart Watches under Mobile) (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This sub-subcategory does not belong to the selected subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Leaf mismatch (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{mobileSubId}}\",\n  \"quantity\": 10,\n  \"actualPrice\": 1000,\n  \"brand\": \"\",\n  \"description\": \"Phase 21 Stage 1 fixture: Leaf mismatch\",\n  \"subsubcategoryId\": \"{{smartWatchesLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C10 Create \u2014 nonexistent category (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Bad category (Phase 21 S1)\",\n  \"categoryId\": \"{{nonexistentObjectId}}\",\n  \"subcategoryId\": \"{{laptopsSubId}}\",\n  \"quantity\": 10,\n  \"actualPrice\": 1000,\n  \"brand\": \"\",\n  \"description\": \"Phase 21 Stage 1 fixture: Bad category\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C11 Create \u2014 nonexistent subcategory (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This subcategory does not belong to the selected category\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Bad subcategory (Phase 21 S1)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{nonexistentObjectId}}\",\n  \"quantity\": 10,\n  \"actualPrice\": 1000,\n  \"brand\": \"\",\n  \"description\": \"Phase 21 Stage 1 fixture: Bad subcategory\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Only one root category (Electronics) exists after the reset, so a real subcategory under a DIFFERENT real category cannot be constructed; this case uses a well-formed nonexistent subcategory id."
+          }
+        },
+        {
+          "name": "C12 Read back laptop \u2014 GET /api/products/:id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const d = pm.response.json().data || {};",
+                  "pm.test('categoryLevel subcategory persisted', function () { pm.expect(d.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('subSubCategoryId null persisted', function () { pm.expect(d.subSubCategoryId).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{laptopProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{laptopProductId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "C13 Regression \u2014 dashboard inventory lists subcategory-level laptop",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = pm.response.json().data || [];",
+                  "const row = rows.find(function (x) { return x.productId === pm.environment.get('laptopProductId'); });",
+                  "pm.test('laptop present', function () { pm.expect(row).to.exist; });",
+                  "pm.test('subsubcategoryName is null, subcategoryName set', function () { pm.expect(row.subsubcategoryName).to.eql(null); pm.expect(row.subcategoryName).to.eql('Laptops & Accessories'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/inventory?subcategoryId={{laptopsSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "inventory"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{laptopsSubId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C14 Regression \u2014 public browse by categoryId includes subcategory-level laptop",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const rows = pm.response.json().data || [];",
+                  "pm.test('laptop listed', function () { pm.expect(rows.some(function (x) { return x._id === pm.environment.get('laptopProductId'); })).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products?categoryId={{electronicsId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 updateProduct",
+      "item": [
+        {
+          "name": "U1 Update iPhone \u2014 switch to categoryLevel=subcategory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "const d = __json.data || {};",
+                  "pm.test('now subcategory level', function () { pm.expect(d.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('leaf cleared', function () { pm.expect(d.subSubCategoryId).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U2 Update iPhone \u2014 back to leaf level without leaf id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"subsubcategoryId is required when categoryLevel is subSubCategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subSubCategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U3 Update iPhone \u2014 back to leaf level under Mobile Phone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "const d = __json.data || {};",
+                  "pm.test('leaf level again', function () { pm.expect(d.categoryLevel).to.eql('subSubCategory'); });",
+                  "pm.test('leaf = Mobile Phone', function () { pm.expect(d.subSubCategoryId).to.eql(pm.environment.get('mobilePhoneLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subSubCategory\",\n  \"subsubcategoryId\": \"{{mobilePhoneLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U4 Update iPhone \u2014 partial subcategoryId change breaks chain (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This sub-subcategory does not belong to the selected subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subcategoryId\": \"{{wearablesSubId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U5 Update laptop \u2014 leaf id on subcategory-level product (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"subsubcategoryId must not be provided when categoryLevel is subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{laptopProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{laptopProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{cameraLensLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U6 Update laptop \u2014 move to Cameras subcategory (still subcategory level)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "const d = __json.data || {};",
+                  "pm.test('subcategory = Cameras', function () { pm.expect(d.subcategoryId).to.eql(pm.environment.get('camerasSubId')); });",
+                  "pm.test('still subcategory level', function () { pm.expect(d.categoryLevel).to.eql('subcategory'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{laptopProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{laptopProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subcategoryId\": \"{{camerasSubId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U7 Update laptop \u2014 invalid categoryLevel casing (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"categoryLevel must be either \\\"subSubCategory\\\" or \\\"subcategory\\\"\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{laptopProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{laptopProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"Subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U8 Update iPhone \u2014 non-category field only (path untouched)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "const d = __json.data || {};",
+                  "pm.test('price updated', function () { pm.expect(d.actualPrice).to.eql(79999); });",
+                  "pm.test('leaf unchanged', function () { pm.expect(d.subSubCategoryId).to.eql(pm.environment.get('mobilePhoneLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"actualPrice\": 79999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U9 Update iPhone \u2014 categoryId null (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid categoryId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "U10 Update laptop \u2014 restore to Laptops & Accessories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "pm.test('subcategory = Laptops & Accessories', function () { pm.expect(__json.data.subcategoryId).to.eql(pm.environment.get('laptopsSubId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{laptopProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{laptopProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subcategoryId\": \"{{laptopsSubId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Dashboard editProduct",
+      "item": [
+        {
+          "name": "E1 Dashboard edit camera \u2014 switch to leaf level (Camera Lens)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "const p = (__json.data || {}).product || {};",
+                  "pm.test('leaf level', function () { pm.expect(p.categoryLevel).to.eql('subSubCategory'); });",
+                  "pm.test('leaf = Camera Lens', function () { pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('cameraLensLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{cameraProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{cameraProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subSubCategory\",\n  \"subsubcategoryId\": \"{{cameraLensLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E2 Dashboard edit camera \u2014 partial subcategoryId change breaks chain (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This sub-subcategory does not belong to the selected subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{cameraProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{cameraProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subcategoryId\": \"{{audioSubId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E3 Dashboard edit watch \u2014 change leaf to Neck bands",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "pm.test('leaf = Neck bands', function () { pm.expect(__json.data.product.subSubCategoryId).to.eql(pm.environment.get('neckBandsLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{neckBandsLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E4 Dashboard edit watch \u2014 subcategory level + leaf id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"subsubcategoryId must not be provided when categoryLevel is subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subcategory\",\n  \"subsubcategoryId\": \"{{neckBandsLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E5 Dashboard edit watch \u2014 non-category field only",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Phase 21 Stage 1 \\u2014 non-category edit\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E6 Dashboard edit camera \u2014 restore to subcategory level",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "const p = __json.data.product;",
+                  "pm.test('subcategory level, leaf cleared', function () { pm.expect(p.categoryLevel).to.eql('subcategory'); pm.expect(p.subSubCategoryId).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{cameraProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{cameraProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E7 Dashboard edit watch \u2014 restore leaf to Smart Watches",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{smartWatchesLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 D2 advertisement protection",
+      "item": [
+        {
+          "name": "D0 Confirm iPhone is leaf-level before creating its advertisement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const d = pm.response.json().data || {};",
+                  "pm.environment.set('iphoneLevelBeforeAd', d.categoryLevel || '');",
+                  "pm.test('iPhone is leaf-level (safe for the unchanged Stage 1 advertisement controller)', function () { pm.expect(d.categoryLevel).to.eql('subSubCategory'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D1 Create advertisement on leaf-level iPhone (primary path)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Safety guard: never create an advertisement for a subcategory-level product in Stage 1.",
+                  "if (pm.environment.get('iphoneLevelBeforeAd') !== 'subSubCategory') {",
+                  "  console.log('SKIPPING D1: iPhone is not leaf-level \u2014 refusing to create an advertisement in Stage 1.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement created successfully\"); });",
+                  "if (__json.data && __json.data._id) pm.environment.set('stage1AdvertisementId', __json.data._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "subSubCategoryId",
+                  "value": "{{mobilePhoneLeafId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "productId",
+                  "value": "{{iphoneProductId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "adType",
+                  "value": "weekend_sale",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Phase 21 Stage 1 \u2014 D2 protection fixture ad",
+                  "type": "text"
+                },
+                {
+                  "key": "media",
+                  "type": "file",
+                  "src": "uploads/advertisements/6a4b3fde790cd7b29af7d026-1790161015456-783722755.png"
+                }
+              ]
+            },
+            "description": "Leaf-level product only. The Stage 1 advertisement controller is unchanged and must not be exercised against a subcategory-level product."
+          }
+        },
+        {
+          "name": "D2 Update iPhone path while ad is active (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Cannot change this product's category path while an advertisement is using it\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{chargersLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D3 Update iPhone resending the SAME path (not a change \u2192 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "pm.test('leaf still Mobile Phone', function () { pm.expect(__json.data.subSubCategoryId).to.eql(pm.environment.get('mobilePhoneLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{mobileSubId}}\",\n  \"subsubcategoryId\": \"{{mobilePhoneLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D4 Update iPhone non-category field while ad is active (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"actualPrice\": 74999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D5 Dashboard edit iPhone path while ad is active (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Cannot change this product's category path while an advertisement is using it\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{chargersLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D6 Pause the advertisement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement status updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{stage1AdvertisementId}}/status",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{stage1AdvertisementId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"paused\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D7 Dashboard edit iPhone path while ad is PAUSED (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Cannot change this product's category path while an advertisement is using it\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{chargersLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D8 Update iPhone categoryLevel while ad is paused (409 \u2014 level change is a path change)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Cannot change this product's category path while an advertisement is using it\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D9 Remove (soft-delete) the advertisement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Advertisement removed successfully\"); });",
+                  "pm.test('status removed', function () { pm.expect(__json.data.status).to.eql('removed'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/advertisements/{{stage1AdvertisementId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "advertisements",
+                "{{stage1AdvertisementId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D10 Update iPhone path after ad removed (200 \u2014 removed ads do not block)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "pm.test('leaf = Chargers', function () { pm.expect(__json.data.subSubCategoryId).to.eql(pm.environment.get('chargersLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{chargersLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D11 Restore iPhone to Mobile Phone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('success flag matches status', function () { pm.expect(__json.success).to.eql(pm.response.code < 300); });",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{mobilePhoneLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2871 @@
+{
+ "info": {
+  "_postman_id": "e39afa83-af7d-42a5-bf42-8efc752dc14c",
+  "name": "Travel Stage 1 - Foundation and landing",
+  "description": "Prepared by Claude for the user to run from the repository root; not executed by Claude against the live backend. READ-ONLY: every travel request is a GET (plus three write attempts that must be answered 404 because no write route exists); the only other POST is the existing seller login. Requires the Travel Stage 1 fixture (15 rows) to be applied and the backend restarted with the travel module. Any failed check stops the run. May be rerun.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('TRAVEL S1 ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p._id, p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  H.treeprint = function (list) { return JSON.stringify((list || []).map(function (c) { return [c._id, c.name, c.slug, c.updatedAt].join('|'); }).sort()); };\n  H.overview = function (d) { d = d || {}; return JSON.stringify([d.productStatistics, d.customerStatistics, d.revenueStatistics, d.stockAlerts, (d.productViewStatistics || {}).totalViews]); };\n\n  // ---- Travel fixture expectations (the 15 approved Stage 1 rows) ----\n  var FX = JSON.parse(pm.collectionVariables.get('fixture'));\n  var DESC = pm.collectionVariables.get('fixtureDescription');\n  var byId = {}; FX.forEach(function (f) { byId[f.id] = f; });\n  H.fx = FX;\n  // Active rows, newest first - the order the feed must return.\n  H.active = FX.filter(function (f) { return f.status === 'active'; }).sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });\n  H.ids = function (rows) { return rows.map(function (f) { return f.id; }); };\n  var KEYS = ['_id', 'basePrice', 'createdAt', 'currency', 'description', 'discountPercent', 'discountPrice', 'effectivePrice', 'hasDiscount', 'images', 'isFeatured', 'priceUnit', 'providerName', 'title', 'updatedAt', 'vertical'];\n  // One listing must have exactly the public fields and exactly the fixture values.\n  H.expectListing = function (l, id) {\n    var f = byId[id];\n    pm.expect(f, 'fixture row ' + id).to.be.an('object');\n    pm.expect(Object.keys(l).sort(), 'public field set of ' + id).to.eql(KEYS);\n    pm.expect(l._id).to.eql(f.id);\n    pm.expect(l.vertical).to.eql(f.vertical);\n    pm.expect(l.title).to.eql(f.title);\n    pm.expect(l.providerName).to.eql(f.providerName);\n    pm.expect(l.description).to.eql(DESC);\n    pm.expect(l.images).to.eql([]);\n    pm.expect(l.basePrice).to.eql(f.basePrice);\n    pm.expect(l.discountPrice).to.eql(f.discountPrice);\n    pm.expect(l.hasDiscount).to.eql(f.discountPrice !== null);\n    pm.expect(l.effectivePrice).to.eql(f.discountPrice !== null ? f.discountPrice : f.basePrice);\n    pm.expect(l.discountPercent).to.eql(f.discountPrice !== null ? Math.round((f.basePrice - f.discountPrice) / f.basePrice * 100) : 0);\n    pm.expect(l.currency).to.eql('INR');\n    pm.expect(l.priceUnit).to.eql(f.priceUnit);\n    pm.expect(l.isFeatured).to.eql(f.isFeatured);\n    pm.expect(l.createdAt).to.eql(f.createdAt);\n    pm.expect(l.updatedAt).to.eql(f.createdAt);\n    pm.expect(f.status, 'only active listings are public').to.eql('active');\n  };\n  // A feed response: exact rows in exact order, exact pagination.\n  H.feed = function (expectedIds, page, limit, total) {\n    var d = json.data || {}; var list = Array.isArray(d.listings) ? d.listings : [];\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success true, feed message, data has only listings and pagination', function () {\n      pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Travel listings fetched successfully');\n      pm.expect(Object.keys(d).sort()).to.eql(['listings', 'pagination']); pm.expect(d.listings).to.be.an('array');\n    });\n    H.check('exactly the expected listings, in newest-first order (' + expectedIds.length + ')', function () {\n      pm.expect(list.map(function (l) { return l._id; })).to.eql(expectedIds);\n    });\n    H.check('every listing has exactly the public fields and the approved fixture values', function () {\n      list.forEach(function (l) { H.expectListing(l, l._id); });\n    });\n    H.check('no ownerId, status or __v is exposed; no inactive listing is served', function () {\n      list.forEach(function (l) {\n        pm.expect(l).to.not.have.property('ownerId'); pm.expect(l).to.not.have.property('status'); pm.expect(l).to.not.have.property('__v');\n        pm.expect((byId[l._id] || {}).status).to.eql('active');\n      });\n    });\n    H.check('pagination is exact: page ' + page + ', limit ' + limit + ', total ' + total, function () {\n      pm.expect(d.pagination).to.eql({ page: page, limit: limit, total: total, totalPages: total === 0 ? 0 : Math.ceil(total / limit) });\n    });\n    return list;\n  };\n  // A rejected request: 400, success false, no data, message names the problem.\n  H.bad = function (pattern) {\n    H.check('Status code is 400', function () { pm.response.to.have.status(400); });\n    H.check('success is false and no data is returned', function () { pm.expect(json.success).to.eql(false); pm.expect(json).to.not.have.property('data'); });\n    H.check('message explains the rejection', function () { pm.expect(json.message).to.be.a('string'); pm.expect(json.message).to.match(pattern); });\n  };\n  // A request with no route: the application 404 handler.\n  H.noRoute = function () {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('answered by the application 404 handler (no such route exists)', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.match(/^Route .* not found$/); pm.expect(json).to.not.have.property('data'); });\n  };\n  return H;\n})",
+   "type": "string"
+  },
+  {
+   "key": "fixture",
+   "value": "[{\"id\": \"66f0a0000000000000000a01\", \"vertical\": \"flights\", \"title\": \"Chennai to Delhi Flight (Travel S1)\", \"providerName\": \"Demo Air\", \"basePrice\": 5500, \"discountPrice\": 4950, \"priceUnit\": \"perPerson\", \"isFeatured\": true, \"status\": \"active\", \"createdAt\": \"2026-10-01T01:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a02\", \"vertical\": \"flights\", \"title\": \"Mumbai to Dubai Flight (Travel S1)\", \"providerName\": \"Demo Air International\", \"basePrice\": 18000, \"discountPrice\": null, \"priceUnit\": \"perPerson\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T02:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a03\", \"vertical\": \"hotels\", \"title\": \"Demo Grand Resort, Goa (Travel S1)\", \"providerName\": \"Demo Grand Hotels\", \"basePrice\": 8000, \"discountPrice\": 6400, \"priceUnit\": \"perNight\", \"isFeatured\": true, \"status\": \"active\", \"createdAt\": \"2026-10-01T03:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a04\", \"vertical\": \"hotels\", \"title\": \"Demo Budget Stay, Jaipur (Travel S1)\", \"providerName\": \"Demo Budget Stays\", \"basePrice\": 1500, \"discountPrice\": null, \"priceUnit\": \"perNight\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T04:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a05\", \"vertical\": \"holiday-packages\", \"title\": \"Kerala Family Package (Travel S1)\", \"providerName\": \"Demo Holidays\", \"basePrice\": 25000, \"discountPrice\": 22500, \"priceUnit\": \"perPerson\", \"isFeatured\": true, \"status\": \"active\", \"createdAt\": \"2026-10-01T05:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a06\", \"vertical\": \"holiday-packages\", \"title\": \"Manali Weekend Getaway (Travel S1)\", \"providerName\": \"Demo Holidays\", \"basePrice\": 9000, \"discountPrice\": null, \"priceUnit\": \"perPerson\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T06:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a07\", \"vertical\": \"bus\", \"title\": \"Chennai to Bengaluru AC Sleeper (Travel S1)\", \"providerName\": \"Demo Travels\", \"basePrice\": 1200, \"discountPrice\": 1080, \"priceUnit\": \"perPerson\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T07:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a08\", \"vertical\": \"bus\", \"title\": \"Hyderabad to Vijayawada Seater (Travel S1)\", \"providerName\": \"Demo Travels\", \"basePrice\": 600, \"discountPrice\": null, \"priceUnit\": \"perPerson\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T08:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a09\", \"vertical\": \"train\", \"title\": \"Chennai to Coimbatore AC Coach (Travel S1)\", \"providerName\": \"Demo Rail\", \"basePrice\": 900, \"discountPrice\": null, \"priceUnit\": \"perPerson\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T09:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a0a\", \"vertical\": \"train\", \"title\": \"Delhi to Jaipur Sleeper Class (Travel S1)\", \"providerName\": \"Demo Rail\", \"basePrice\": 400, \"discountPrice\": null, \"priceUnit\": \"perPerson\", \"isFeatured\": true, \"status\": \"active\", \"createdAt\": \"2026-10-01T10:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a0b\", \"vertical\": \"car-rentals\", \"title\": \"SUV Self Drive, Bengaluru (Travel S1)\", \"providerName\": \"Demo Car Rentals\", \"basePrice\": 3000, \"discountPrice\": 2700, \"priceUnit\": \"perDay\", \"isFeatured\": true, \"status\": \"active\", \"createdAt\": \"2026-10-01T11:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a0c\", \"vertical\": \"car-rentals\", \"title\": \"Bike Rental, Goa (Travel S1)\", \"providerName\": \"Demo Car Rentals\", \"basePrice\": 500, \"discountPrice\": null, \"priceUnit\": \"perDay\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T12:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a0d\", \"vertical\": \"travel-insurance\", \"title\": \"International Travel Cover (Travel S1)\", \"providerName\": \"Demo Insure\", \"basePrice\": 60, \"discountPrice\": 48, \"priceUnit\": \"perPersonPerDay\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T13:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a0e\", \"vertical\": \"travel-insurance\", \"title\": \"Domestic Travel Cover (Travel S1)\", \"providerName\": \"Demo Insure\", \"basePrice\": 20, \"discountPrice\": null, \"priceUnit\": \"perPersonPerDay\", \"isFeatured\": false, \"status\": \"active\", \"createdAt\": \"2026-10-01T14:00:00.000Z\"}, {\"id\": \"66f0a0000000000000000a0f\", \"vertical\": \"flights\", \"title\": \"Inactive Demo Flight (Travel S1)\", \"providerName\": \"Demo Air\", \"basePrice\": 5000, \"discountPrice\": 4000, \"priceUnit\": \"perPerson\", \"isFeatured\": true, \"status\": \"inactive\", \"createdAt\": \"2026-10-01T15:00:00.000Z\"}]",
+   "type": "string"
+  },
+  {
+   "key": "fixtureDescription",
+   "value": "Demo landing-page listing for Travel Stage 1. Not a live fare, offer or availability.",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Authentication and baselines of the existing modules",
+   "item": [
+    {
+     "name": "A01 Seller login (used only for the existing-module baselines)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"baseProducts\", \"baseCategories\", \"electronicsId\", \"applianceId\", \"baseSubsElectronics\", \"baseSubsAppliance\", \"baseOverview\", \"baseSalesTotal\", \"taxonomySnapshot\", \"feedSnapshot\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Baseline - fingerprint of every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(json.success).to.eql(true); pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "const prints = JSON.stringify(list.map(H.fingerprint).sort());",
+         "if (!H.failed()) pm.environment.set('baseProducts', prints);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A03 Baseline - product categories",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('product categories are exactly Appliance and Electronics', function () { pm.expect(list.map(function (c) { return c.name; }).sort()).to.eql(['Appliance', 'Electronics']); });",
+         "check('no travel entry exists among the product categories', function () { list.forEach(function (c) { pm.expect(String(c.name) + ' ' + String(c.slug)).to.not.match(/travel|flight|hotel|holiday|bus|train|rental|insurance|visa/i); }); });",
+         "if (!H.failed()) { pm.environment.set('baseCategories', H.treeprint(list)); list.forEach(function (c) { pm.environment.set(c.name === 'Electronics' ? 'electronicsId' : 'applianceId', c._id); }); }",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/categories",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "categories"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A04 Baseline - Electronics subcategories",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('Electronics has its 7 subcategories', function () { pm.expect(list.length).to.eql(7); });",
+         "if (!H.failed()) pm.environment.set('baseSubsElectronics', H.treeprint(list));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/subcategories?categoryId={{electronicsId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "subcategories"
+       ],
+       "query": [
+        {
+         "key": "categoryId",
+         "value": "{{electronicsId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A05 Baseline - Appliance subcategories",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('Appliance has its 7 subcategories', function () { pm.expect(list.length).to.eql(7); });",
+         "if (!H.failed()) pm.environment.set('baseSubsAppliance', H.treeprint(list));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/subcategories?categoryId={{applianceId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "subcategories"
+       ],
+       "query": [
+        {
+         "key": "categoryId",
+         "value": "{{applianceId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A06 Baseline - seller dashboard overview",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard overview has product, customer, revenue, stock-alert and view statistics', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "if (!H.failed()) pm.environment.set('baseOverview', H.overview(d));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A07 Baseline - seller sales report total",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const total = ((json.data || {}).pagination || {}).total;",
+         "check('sales report reports a total', function () { pm.expect(total).to.be.a('number'); });",
+         "if (!H.failed()) pm.environment.set('baseSalesTotal', String(total));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/sales-report",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "sales-report"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Taxonomy",
+   "item": [
+    {
+     "name": "T01 Taxonomy - public, no token",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const groups = (json.data || {}).groups || [];",
+         "const EXP = [[\"flights\", \"Flights\", true, [\"Domestic Flights\", \"International Flights\", \"One Way\", \"Round Trip\", \"Multi City\", \"Business Class\", \"Economy Class\"]], [\"hotels\", \"Hotels\", true, [\"Luxury Hotels\", \"Budget Hotels\", \"Resorts\", \"Villas\", \"Apartments\", \"Hostels\", \"Homestays\"]], [\"holiday-packages\", \"Holiday Packages\", true, [\"Family Packages\", \"Honeymoon Packages\", \"Adventure Trips\", \"Group Tours\", \"Weekend Getaways\", \"International Tours\", \"Domestic Tours\"]], [\"bus\", \"Bus Booking\", true, [\"AC Buses\", \"Non-AC Buses\", \"Sleeper Buses\", \"Seater Buses\", \"Volvo Buses\"]], [\"train\", \"Train Booking\", true, [\"Tatkal Booking\", \"General Booking\", \"First Class\", \"Sleeper Class\", \"AC Coach\"]], [\"car-rentals\", \"Car Rentals\", true, [\"Self Drive Cars\", \"Chauffeur Drive\", \"Airport Transfers\", \"Luxury Cars\", \"SUVs\", \"Bike Rentals\"]], [\"activities\", \"Activities & Experiences\", false, [\"Theme Parks\", \"Adventure Sports\", \"City Tours\", \"Water Activities\", \"Trekking\", \"Museum Tickets\"]], [\"visa\", \"Visa Services\", false, [\"Tourist Visa\", \"Business Visa\", \"Student Visa\", \"Visa Assistance\"]], [\"travel-insurance\", \"Travel Insurance\", true, [\"Domestic Insurance\", \"International Insurance\", \"Family Insurance\", \"Student Insurance\"]]];",
+         "check('envelope: success true, taxonomy message, data has only groups', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Travel taxonomy fetched successfully'); pm.expect(Object.keys(json.data)).to.eql(['groups']); });",
+         "check('exactly the 9 approved groups, in the approved order, with exact keys and labels', function () { pm.expect(groups.map(function (g) { return [g.key, g.label]; })).to.eql(EXP.map(function (e) { return [e[0], e[1]]; })); });",
+         "check('every group has exactly key, label, hasListings and items', function () { groups.forEach(function (g) { pm.expect(Object.keys(g).sort()).to.eql(['hasListings', 'items', 'key', 'label']); }); });",
+         "check('every group lists exactly its approved entries, verbatim and in order (51 in total)', function () { groups.forEach(function (g, i) { pm.expect(g.items.map(function (x) { return x.label; }), g.key).to.eql(EXP[i][3]); }); pm.expect(groups.reduce(function (n, g) { return n + g.items.length; }, 0)).to.eql(51); });",
+         "check('every entry has exactly key and label; the key is the slug of the label; no filter mapping is published', function () { const slug = function (t) { return t.toLowerCase().trim().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''); }; groups.forEach(function (g) { g.items.forEach(function (x) { pm.expect(Object.keys(x).sort()).to.eql(['key', 'label']); pm.expect(x.key).to.eql(slug(x.label)); }); }); });",
+         "check('hasListings is false only for Activities & Experiences and Visa Services', function () { pm.expect(groups.filter(function (g) { return g.hasListings === false; }).map(function (g) { return g.key; })).to.eql(['activities', 'visa']); pm.expect(groups.filter(function (g) { return g.hasListings === true; }).length).to.eql(7); });",
+         "check('the 7 listable groups are exactly the listing verticals', function () { pm.expect(groups.filter(function (g) { return g.hasListings; }).map(function (g) { return g.key; })).to.eql([\"flights\", \"hotels\", \"holiday-packages\", \"bus\", \"train\", \"car-rentals\", \"travel-insurance\"]); });",
+         "if (!H.failed()) pm.environment.set('taxonomySnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "T02 Taxonomy - identical with a seller token and stray query parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('response is identical to the public, parameterless response', function () { pm.expect(JSON.stringify(json)).to.eql(env('taxonomySnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy?vertical=flights&anything=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "flights"
+        },
+        {
+         "key": "anything",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Landing feed",
+   "item": [
+    {
+     "name": "L01 Default feed - fixture precondition, 10 newest of 14",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('PRECONDITION: the 15-row Travel Stage 1 fixture is applied (14 active listings, nothing else)', function () { pm.expect(((json.data || {}).pagination || {}).total).to.eql(14); });",
+         "check('the inactive fixture listing is not served', function () { pm.expect(list.map(function (l) { return l._id; })).to.not.include(\"66f0a0000000000000000a0f\"); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L02 Latest launches - all 14 active, newest first (limit 50)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(0, 50), 1, 50, want.length);",
+         "check('createdAt strictly descends', function () { for (let i = 1; i < list.length; i++) pm.expect(list[i - 1].createdAt > list[i].createdAt).to.eql(true); });",
+         "check('all 7 listable verticals are represented, 2 listings each', function () { const n = {}; list.forEach(function (l) { n[l.vertical] = (n[l.vertical] || 0) + 1; }); pm.expect(n).to.eql({ 'flights': 2, 'hotels': 2, 'holiday-packages': 2, 'bus': 2, 'train': 2, 'car-rentals': 2, 'travel-insurance': 2 }); });",
+         "check('providerName is present on every listing (the only Top Brands data; no ranking)', function () { list.forEach(function (l) { pm.expect(l.providerName).to.be.a('string').and.not.empty; }); });",
+         "if (!H.failed()) pm.environment.set('feedSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?sort=newest&limit=50",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "sort",
+         "value": "newest"
+        },
+        {
+         "key": "limit",
+         "value": "50"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L03 Vertical filter - flights",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === \"flights\"; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('only flights listings are returned (2)', function () { pm.expect(list.length).to.eql(2); list.forEach(function (l) { pm.expect(l.vertical).to.eql(\"flights\"); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=flights",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "flights"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L04 Vertical filter - hotels",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === \"hotels\"; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('only hotels listings are returned (2)', function () { pm.expect(list.length).to.eql(2); list.forEach(function (l) { pm.expect(l.vertical).to.eql(\"hotels\"); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=hotels",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "hotels"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L05 Vertical filter - holiday-packages",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === \"holiday-packages\"; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('only holiday-packages listings are returned (2)', function () { pm.expect(list.length).to.eql(2); list.forEach(function (l) { pm.expect(l.vertical).to.eql(\"holiday-packages\"); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=holiday-packages",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "holiday-packages"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L06 Vertical filter - bus",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === \"bus\"; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('only bus listings are returned (2)', function () { pm.expect(list.length).to.eql(2); list.forEach(function (l) { pm.expect(l.vertical).to.eql(\"bus\"); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=bus",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "bus"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L07 Vertical filter - train",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === \"train\"; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('only train listings are returned (2)', function () { pm.expect(list.length).to.eql(2); list.forEach(function (l) { pm.expect(l.vertical).to.eql(\"train\"); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=train",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "train"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L08 Vertical filter - car-rentals",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === \"car-rentals\"; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('only car-rentals listings are returned (2)', function () { pm.expect(list.length).to.eql(2); list.forEach(function (l) { pm.expect(l.vertical).to.eql(\"car-rentals\"); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=car-rentals",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "car-rentals"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L09 Vertical filter - travel-insurance",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === \"travel-insurance\"; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('only travel-insurance listings are returned (2)', function () { pm.expect(list.length).to.eql(2); list.forEach(function (l) { pm.expect(l.vertical).to.eql(\"travel-insurance\"); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=travel-insurance",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "travel-insurance"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L10 Paging - page 2 of 5-per-page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(5, 10), 2, 5, want.length);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=5&page=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "5"
+        },
+        {
+         "key": "page",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L11 Paging - last page (page 3 of 5-per-page holds 4)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(10, 15), 3, 5, want.length);",
+         "check('last page holds the 4 oldest active listings', function () { pm.expect(list.length).to.eql(4); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=5&page=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "5"
+        },
+        {
+         "key": "page",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L12 Paging - a page past the end is an empty 200",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(490, 495), 99, 5, want.length);",
+         "check('no listings on a page past the end', function () { pm.expect(list).to.eql([]); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=5&page=99",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "5"
+        },
+        {
+         "key": "page",
+         "value": "99"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L13 Paging - limit 1 returns only the newest listing",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(0, 1), 1, 1, want.length);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "L14 Feed is identical with a seller token attached (auth is ignored)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Featured and deals",
+   "item": [
+    {
+     "name": "F01 Featured - featured=true",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.isFeatured; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('5 listings, all featured', function () { pm.expect(list.length).to.eql(5); list.forEach(function (l) { pm.expect(l.isFeatured).to.eql(true); }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?featured=true",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "featured",
+         "value": "true"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F02 Deals - hasDiscount=true",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.discountPrice !== null; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('6 listings, each a real reduction with consistent computed prices', function () { pm.expect(list.length).to.eql(6); list.forEach(function (l) { pm.expect(l.hasDiscount).to.eql(true); pm.expect(l.discountPrice).to.be.above(0); pm.expect(l.discountPrice).to.be.below(l.basePrice); pm.expect(l.effectivePrice).to.eql(l.discountPrice); pm.expect(l.discountPercent).to.be.within(1, 99); }); });",
+         "check('discount percentages are the approved ones', function () { const m = {}; list.forEach(function (l) { m[l.title] = l.discountPercent; }); pm.expect(m).to.eql({ 'International Travel Cover (Travel S1)': 20, 'SUV Self Drive, Bengaluru (Travel S1)': 10, 'Chennai to Bengaluru AC Sleeper (Travel S1)': 10, 'Kerala Family Package (Travel S1)': 10, 'Demo Grand Resort, Goa (Travel S1)': 20, 'Chennai to Delhi Flight (Travel S1)': 10 }); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?hasDiscount=true",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "hasDiscount",
+         "value": "true"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F03 Combined - flights + featured + discounted returns only the active one",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === 'flights' && f.isFeatured && f.discountPrice !== null; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('exactly one listing: the inactive featured discounted flight is excluded', function () { pm.expect(list.length).to.eql(1); pm.expect(list[0].title).to.eql('Chennai to Delhi Flight (Travel S1)'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=flights&featured=true&hasDiscount=true",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "flights"
+        },
+        {
+         "key": "featured",
+         "value": "true"
+        },
+        {
+         "key": "hasDiscount",
+         "value": "true"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F04 Combined - featured hotels",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active.filter(function (f) { return f.vertical === 'hotels' && f.isFeatured; });",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=hotels&featured=true",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "hotels"
+        },
+        {
+         "key": "featured",
+         "value": "true"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F05 featured=false and hasDiscount=false apply no filter",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(0, 50), 1, 50, want.length);",
+         "check('response body is identical to the unfiltered feed', function () { pm.expect(JSON.stringify(json)).to.eql(env('feedSnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?featured=false&hasDiscount=false&limit=50",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "featured",
+         "value": "false"
+        },
+        {
+         "key": "hasDiscount",
+         "value": "false"
+        },
+        {
+         "key": "limit",
+         "value": "50"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "F06 A filter with no match is an empty 200 (train deals)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = [];",
+         "const list = H.feed(H.ids(want).slice(0, 10), 1, 10, want.length);",
+         "check('empty list, total 0, totalPages 0', function () { pm.expect(list).to.eql([]); pm.expect(json.data.pagination.totalPages).to.eql(0); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=train&hasDiscount=true",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "train"
+        },
+        {
+         "key": "hasDiscount",
+         "value": "true"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Listing detail",
+   "item": [
+    {
+     "name": "D01 Detail - discounted featured listing",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success true, detail message', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Travel listing fetched successfully'); });",
+         "check('exactly the public fields and the approved fixture values', function () { H.expectListing(d, \"66f0a0000000000000000a01\"); });",
+         "check('identical to the same listing in the feed', function () { const row = JSON.parse(env('feedSnapshot')).data.listings.filter(function (l) { return l._id === d._id; })[0]; pm.expect(d).to.eql(row); });",
+         "check('no ownerId, status or __v is exposed', function () { ['ownerId', 'status', '__v'].forEach(function (k) { pm.expect(d).to.not.have.property(k); }); });",
+         "check('discount fields: 5500 -> 4950, 10 percent', function () { pm.expect([d.basePrice, d.discountPrice, d.effectivePrice, d.discountPercent, d.hasDiscount]).to.eql([5500, 4950, 4950, 10, true]); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings/66f0a0000000000000000a01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings",
+        "66f0a0000000000000000a01"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Detail - listing without a discount",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success true, detail message', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Travel listing fetched successfully'); });",
+         "check('exactly the public fields and the approved fixture values', function () { H.expectListing(d, \"66f0a0000000000000000a02\"); });",
+         "check('identical to the same listing in the feed', function () { const row = JSON.parse(env('feedSnapshot')).data.listings.filter(function (l) { return l._id === d._id; })[0]; pm.expect(d).to.eql(row); });",
+         "check('no ownerId, status or __v is exposed', function () { ['ownerId', 'status', '__v'].forEach(function (k) { pm.expect(d).to.not.have.property(k); }); });",
+         "check('no discount: discountPrice null, effectivePrice equals basePrice, 0 percent', function () { pm.expect([d.basePrice, d.discountPrice, d.effectivePrice, d.discountPercent, d.hasDiscount]).to.eql([18000, null, 18000, 0, false]); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings/66f0a0000000000000000a02",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings",
+        "66f0a0000000000000000a02"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Detail - identical with a seller token attached",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('envelope: success true, detail message', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql('Travel listing fetched successfully'); });",
+         "check('exactly the public fields and the approved fixture values', function () { H.expectListing(d, \"66f0a0000000000000000a0d\"); });",
+         "check('identical to the same listing in the feed', function () { const row = JSON.parse(env('feedSnapshot')).data.listings.filter(function (l) { return l._id === d._id; })[0]; pm.expect(d).to.eql(row); });",
+         "check('no ownerId, status or __v is exposed', function () { ['ownerId', 'status', '__v'].forEach(function (k) { pm.expect(d).to.not.have.property(k); }); });",
+         "check('per-person-per-day unit is reported', function () { pm.expect(d.priceUnit).to.eql('perPersonPerDay'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings/66f0a0000000000000000a0d",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings",
+        "66f0a0000000000000000a0d"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "D04 Detail - inactive listing is reported as not found",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, not-found message, no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql('Travel listing not found'); pm.expect(json).to.not.have.property('data'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings/66f0a0000000000000000a0f",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings",
+        "66f0a0000000000000000a0f"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D05 Detail - well-formed unknown id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 404', function () { pm.response.to.have.status(404); });",
+         "check('success false, not-found message, no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql('Travel listing not found'); pm.expect(json).to.not.have.property('data'); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings/66f0a0000000000000000aff",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings",
+        "66f0a0000000000000000aff"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D06 Detail - malformed id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Invalid travel listing id$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings",
+        "not-an-id"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Invalid requests and absent write routes",
+   "item": [
+    {
+     "name": "X01 Invalid - unknown vertical",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^vertical must be one of: flights, hotels, holiday-packages, bus, train, car-rentals, travel-insurance$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=cruises",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "cruises"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X02 Invalid - activities is navigation only, not a listing vertical",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^vertical must be one of: flights, hotels, holiday-packages, bus, train, car-rentals, travel-insurance$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=activities",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "activities"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X03 Invalid - visa is navigation only, not a listing vertical",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^vertical must be one of: flights, hotels, holiday-packages, bus, train, car-rentals, travel-insurance$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=visa",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "visa"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X04 Invalid - featured is not true or false",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^featured must be either \"true\" or \"false\"$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?featured=yes",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "featured",
+         "value": "yes"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X05 Invalid - hasDiscount is not true or false",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^hasDiscount must be either \"true\" or \"false\"$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?hasDiscount=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "hasDiscount",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X06 Invalid - unsupported sort",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^sort must be one of: newest$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?sort=priceAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "sort",
+         "value": "priceAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X07 Invalid - limit 0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 50$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X08 Invalid - limit 51 is rejected, not clamped",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 50$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=51",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "51"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X09 Invalid - non-numeric limit",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 50$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=abc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "abc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X10 Invalid - fractional limit",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 50$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=10.5",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "10.5"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X11 Invalid - page 0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^page must be a whole number of at least 1$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?page=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "page",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X12 Invalid - non-numeric page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^page must be a whole number of at least 1$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?page=two",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "page",
+         "value": "two"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X13 Invalid - unsupported parameter (this is not a flight search)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): from, to, date\\. Supported parameters are: vertical, featured, hasDiscount, sort, limit, page$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?from=Chennai&to=Delhi&date=2026-12-01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Delhi"
+        },
+        {
+         "key": "date",
+         "value": "2026-12-01"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X14 Invalid - unsupported parameter next to a valid one",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): class\\./);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=flights&class=business",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "flights"
+        },
+        {
+         "key": "class",
+         "value": "business"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X15 Invalid - the same parameter given twice",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^vertical must be provided only once as a single value$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?vertical=flights&vertical=hotels",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "vertical",
+         "value": "flights"
+        },
+        {
+         "key": "vertical",
+         "value": "hotels"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X16 No write route - POST /api/travel/listings",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"vertical\": \"flights\",\n  \"title\": \"Should never be created\",\n  \"providerName\": \"Nobody\",\n  \"basePrice\": 1,\n  \"priceUnit\": \"perPerson\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X17 No write route - PUT /api/travel/listings/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings/66f0a0000000000000000a01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings",
+        "66f0a0000000000000000a01"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"title\": \"Should never be changed\",\n  \"status\": \"inactive\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X18 No write route - DELETE /api/travel/listings/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings/66f0a0000000000000000a01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings",
+        "66f0a0000000000000000a01"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X19 No such path - GET /api/travel",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Untouched proof",
+   "item": [
+    {
+     "name": "Z01 Travel listings are unchanged after every request above",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "const want = H.active;",
+         "const list = H.feed(H.ids(want).slice(0, 50), 1, 50, want.length);",
+         "check('response body is identical to the feed captured in L02 (nothing was created, changed or removed)', function () { pm.expect(JSON.stringify(json)).to.eql(env('feedSnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/listings?limit=50",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "listings"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "50"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z02 Untouched - every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(json.success).to.eql(true); pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "const prints = JSON.stringify(list.map(H.fingerprint).sort());",
+         "check('every seller product is unchanged: same ids, stock, prices, status, view counts, categories and updatedAt as at the start', function () { pm.expect(prints).to.eql(env('baseProducts')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z03 Untouched - product categories",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('product categories are exactly Appliance and Electronics', function () { pm.expect(list.map(function (c) { return c.name; }).sort()).to.eql(['Appliance', 'Electronics']); });",
+         "check('no travel entry exists among the product categories', function () { list.forEach(function (c) { pm.expect(String(c.name) + ' ' + String(c.slug)).to.not.match(/travel|flight|hotel|holiday|bus|train|rental|insurance|visa/i); }); });",
+         "check('product categories are unchanged since the start', function () { pm.expect(H.treeprint(list)).to.eql(env('baseCategories')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/categories",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "categories"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z04 Untouched - Electronics subcategories",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('Electronics has its 7 subcategories', function () { pm.expect(list.length).to.eql(7); });",
+         "check('Electronics subcategories are unchanged since the start', function () { pm.expect(H.treeprint(list)).to.eql(env('baseSubsElectronics')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/subcategories?categoryId={{electronicsId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "subcategories"
+       ],
+       "query": [
+        {
+         "key": "categoryId",
+         "value": "{{electronicsId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z05 Untouched - Appliance subcategories",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('Appliance has its 7 subcategories', function () { pm.expect(list.length).to.eql(7); });",
+         "check('Appliance subcategories are unchanged since the start', function () { pm.expect(H.treeprint(list)).to.eql(env('baseSubsAppliance')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/subcategories?categoryId={{applianceId}}",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "subcategories"
+       ],
+       "query": [
+        {
+         "key": "categoryId",
+         "value": "{{applianceId}}"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z06 Untouched - seller dashboard overview (orders, revenue, payments, stock, views)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard overview has product, customer, revenue, stock-alert and view statistics', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "check('dashboard product, customer, revenue, stock-alert and view figures are identical to the start', function () { pm.expect(H.overview(d)).to.eql(env('baseOverview')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z07 Untouched - seller sales report total",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const total = ((json.data || {}).pagination || {}).total;",
+         "check('sales report reports a total', function () { pm.expect(total).to.be.a('number'); });",
+         "check('sales-report order total is identical to the start', function () { pm.expect(String(total)).to.eql(env('baseSalesTotal')); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('TRAVEL STAGE 1 COMPLETE. The suite is read-only and may be rerun.');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/sales-report",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "sales-report"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

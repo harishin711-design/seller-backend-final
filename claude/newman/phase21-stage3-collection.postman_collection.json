@@ -1,0 +1,2708 @@
+{
+  "info": {
+    "_postman_id": "fc16f9a9-b832-4815-99f9-0f90c0483e0a",
+    "name": "Phase 21 \u2014 Stage 3 (ProductCategoryLink, primary-vs-secondary rule, D3)",
+    "description": "Prepared by Claude for the user to run; not executed by Claude. Reuses Stage 1/2 fixtures; creates one disposable product and deletes it again. Creates no advertisements and uploads no files.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "0 Setup & fixture discovery",
+      "item": [
+        {
+          "name": "00 Seller login (prerequisite)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const r = pm.response.json();",
+                  "pm.test('token received', function () { pm.expect(r.token).to.be.a('string'); });",
+                  "if (r.token) pm.environment.set('token', r.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/login",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "01 Discover Electronics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_electronicsId = list.find(function (d) { return d.name === \"Electronics\"; });",
+                  "pm.test(\"found Electronics\", function () { pm.expect(h_electronicsId).to.exist; });",
+                  "if (h_electronicsId) pm.environment.set(\"electronicsId\", h_electronicsId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/categories",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "02 Discover subcategories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_mobileSubId = list.find(function (d) { return d.name === \"Mobile & Accessories\"; });",
+                  "pm.test(\"found Mobile & Accessories\", function () { pm.expect(h_mobileSubId).to.exist; });",
+                  "if (h_mobileSubId) pm.environment.set(\"mobileSubId\", h_mobileSubId._id);",
+                  "const h_laptopsSubId = list.find(function (d) { return d.name === \"Laptops & Accessories\"; });",
+                  "pm.test(\"found Laptops & Accessories\", function () { pm.expect(h_laptopsSubId).to.exist; });",
+                  "if (h_laptopsSubId) pm.environment.set(\"laptopsSubId\", h_laptopsSubId._id);",
+                  "const h_camerasSubId = list.find(function (d) { return d.name === \"Cameras\"; });",
+                  "pm.test(\"found Cameras\", function () { pm.expect(h_camerasSubId).to.exist; });",
+                  "if (h_camerasSubId) pm.environment.set(\"camerasSubId\", h_camerasSubId._id);",
+                  "const h_wearablesSubId = list.find(function (d) { return d.name === \"Wearables\"; });",
+                  "pm.test(\"found Wearables\", function () { pm.expect(h_wearablesSubId).to.exist; });",
+                  "if (h_wearablesSubId) pm.environment.set(\"wearablesSubId\", h_wearablesSubId._id);",
+                  "const h_audioSubId = list.find(function (d) { return d.name === \"Audio\"; });",
+                  "pm.test(\"found Audio\", function () { pm.expect(h_audioSubId).to.exist; });",
+                  "if (h_audioSubId) pm.environment.set(\"audioSubId\", h_audioSubId._id);",
+                  "const h_batteriesSubId = list.find(function (d) { return d.name === \"Batteries & chargers\"; });",
+                  "pm.test(\"found Batteries & chargers\", function () { pm.expect(h_batteriesSubId).to.exist; });",
+                  "if (h_batteriesSubId) pm.environment.set(\"batteriesSubId\", h_batteriesSubId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subcategories?categoryId={{electronicsId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subcategories"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{electronicsId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "03 Discover Wearables leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_smartWatchesLeafId = list.find(function (d) { return d.name === \"Smart Watches\"; });",
+                  "pm.test(\"found Smart Watches\", function () { pm.expect(h_smartWatchesLeafId).to.exist; });",
+                  "if (h_smartWatchesLeafId) pm.environment.set(\"smartWatchesLeafId\", h_smartWatchesLeafId._id);",
+                  "const h_healthTrackerLeafId = list.find(function (d) { return d.name === \"Health Tracker\"; });",
+                  "pm.test(\"found Health Tracker\", function () { pm.expect(h_healthTrackerLeafId).to.exist; });",
+                  "if (h_healthTrackerLeafId) pm.environment.set(\"healthTrackerLeafId\", h_healthTrackerLeafId._id);",
+                  "const h_neckBandsLeafId = list.find(function (d) { return d.name === \"Neck bands\"; });",
+                  "pm.test(\"found Neck bands\", function () { pm.expect(h_neckBandsLeafId).to.exist; });",
+                  "if (h_neckBandsLeafId) pm.environment.set(\"neckBandsLeafId\", h_neckBandsLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{wearablesSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{wearablesSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "04 Discover Audio leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_wirelessHeadPhoneLeafId = list.find(function (d) { return d.name === \"Wireless Head Phone\"; });",
+                  "pm.test(\"found Wireless Head Phone\", function () { pm.expect(h_wirelessHeadPhoneLeafId).to.exist; });",
+                  "if (h_wirelessHeadPhoneLeafId) pm.environment.set(\"wirelessHeadPhoneLeafId\", h_wirelessHeadPhoneLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{audioSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{audioSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "05 Discover Mobile & Accessories leaves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "const h_mobilePhoneLeafId = list.find(function (d) { return d.name === \"Mobile Phone\"; });",
+                  "pm.test(\"found Mobile Phone\", function () { pm.expect(h_mobilePhoneLeafId).to.exist; });",
+                  "if (h_mobilePhoneLeafId) pm.environment.set(\"mobilePhoneLeafId\", h_mobilePhoneLeafId._id);",
+                  "const h_powerBankLeafId = list.find(function (d) { return d.name === \"Power Bank\"; });",
+                  "pm.test(\"found Power Bank\", function () { pm.expect(h_powerBankLeafId).to.exist; });",
+                  "if (h_powerBankLeafId) pm.environment.set(\"powerBankLeafId\", h_powerBankLeafId._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/subsubcategories?subcategoryId={{mobileSubId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "subsubcategories"
+              ],
+              "query": [
+                {
+                  "key": "subcategoryId",
+                  "value": "{{mobileSubId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "06 Discover Stage 1 fixture products (exactly one each) and verify paths",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const list = pm.response.json().data || [];",
+                  "function one(name, v, check) { const h = list.filter(function (p) { return p.name === name; });",
+                  "  pm.test('exactly one ' + name, function () { pm.expect(h.length).to.eql(1); });",
+                  "  if (h[0]) { pm.environment.set(v, h[0]._id); pm.test(name + ' path as expected', function () { check(h[0]); }); } }",
+                  "one('Apple Watch Series 9 (Phase 21 S1)', 'watchProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subSubCategory'); pm.expect(p.subcategoryId).to.eql(pm.environment.get('wearablesSubId')); pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('smartWatchesLeafId')); });",
+                  "one('iPhone 15 Plus (Phase 21 S1)', 'iphoneProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subSubCategory'); pm.expect(p.subSubCategoryId).to.eql(pm.environment.get('mobilePhoneLeafId')); });",
+                  "one('ASUS Zenbook 14 OLED (Phase 21 S1)', 'laptopProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subcategory'); pm.expect(p.subcategoryId).to.eql(pm.environment.get('laptopsSubId')); });",
+                  "one('Canon EOS R50 (Phase 21 S1)', 'cameraProductId', function (p) { pm.expect(p.categoryLevel).to.eql('subcategory'); pm.expect(p.subcategoryId).to.eql(pm.environment.get('camerasSubId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/my",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "my"
+              ]
+            }
+          }
+        },
+        {
+          "name": "07 Baseline \u2014 Smart Watch has no category links yet (public list)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const links = pm.response.json().data || [];",
+                  "pm.test('0 link(s) listed', function () { pm.expect(links.length).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "08 Baseline \u2014 iPhone has no category links yet (public list)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const links = pm.response.json().data || [];",
+                  "pm.test('0 link(s) listed', function () { pm.expect(links.length).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Create links",
+      "item": [
+        {
+          "name": "K1 Smart Watch \u2014 leaf-level secondary link (Wearables \u2192 Health Tracker)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link created successfully\"); });",
+                  "const l = __json.data || {};",
+                  "pm.test('productId', function () { pm.expect(l.productId).to.eql(pm.environment.get('watchProductId')); });",
+                  "pm.test('categoryLevel subSubCategory', function () { pm.expect(l.categoryLevel).to.eql('subSubCategory'); });",
+                  "pm.test('sellerId stored', function () { pm.expect(l.sellerId).to.be.a('string'); });",
+                  "pm.test('leaf', function () { pm.expect(l.subSubCategoryId).to.eql(pm.environment.get('healthTrackerLeafId')); });",
+                  "if (l._id) pm.environment.set('watchHealthLinkId', l._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{wearablesSubId}}\",\n  \"subsubcategoryId\": \"{{healthTrackerLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "K2 Smart Watch \u2014 subcategory-level secondary link (Audio)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link created successfully\"); });",
+                  "const l = __json.data || {};",
+                  "pm.test('productId', function () { pm.expect(l.productId).to.eql(pm.environment.get('watchProductId')); });",
+                  "pm.test('categoryLevel subcategory', function () { pm.expect(l.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('sellerId stored', function () { pm.expect(l.sellerId).to.be.a('string'); });",
+                  "pm.test('leaf', function () { pm.expect(l.subSubCategoryId).to.eql(null); });",
+                  "if (l._id) pm.environment.set('watchAudioLinkId', l._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "K3 Smart Watch \u2014 leaf link under the same subcategory as K2 (Audio \u2192 Wireless Head Phone) is a distinct path",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link created successfully\"); });",
+                  "const l = __json.data || {};",
+                  "pm.test('productId', function () { pm.expect(l.productId).to.eql(pm.environment.get('watchProductId')); });",
+                  "pm.test('categoryLevel subSubCategory', function () { pm.expect(l.categoryLevel).to.eql('subSubCategory'); });",
+                  "pm.test('sellerId stored', function () { pm.expect(l.sellerId).to.be.a('string'); });",
+                  "pm.test('leaf', function () { pm.expect(l.subSubCategoryId).to.eql(pm.environment.get('wirelessHeadPhoneLeafId')); });",
+                  "if (l._id) pm.environment.set('watchWirelessLinkId', l._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"subsubcategoryId\": \"{{wirelessHeadPhoneLeafId}}\",\n  \"categoryLevel\": \"subSubCategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "K4 iPhone \u2014 subcategory-level link (Mobile & Accessories) differs from its leaf-level primary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link created successfully\"); });",
+                  "const l = __json.data || {};",
+                  "pm.test('productId', function () { pm.expect(l.productId).to.eql(pm.environment.get('iphoneProductId')); });",
+                  "pm.test('categoryLevel subcategory', function () { pm.expect(l.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('sellerId stored', function () { pm.expect(l.sellerId).to.be.a('string'); });",
+                  "pm.test('leaf', function () { pm.expect(l.subSubCategoryId).to.eql(null); });",
+                  "if (l._id) pm.environment.set('iphoneMobileLinkId', l._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{mobileSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Create-link validation, hierarchy, primary/duplicate, ownership",
+      "item": [
+        {
+          "name": "V1 Invalid categoryLevel (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"categoryLevel must be either \\\"subSubCategory\\\" or \\\"subcategory\\\"\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"categoryLevel\": \"Leaf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V2 Subcategory level with a leaf (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"subsubcategoryId must not be provided when categoryLevel is subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"subsubcategoryId\": \"{{wirelessHeadPhoneLeafId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V3 Leaf level missing subsubcategoryId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Please provide categoryId, subcategoryId and subsubcategoryId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V4 Subcategory level missing subcategoryId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Please provide categoryId and subcategoryId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V5 Malformed subcategoryId (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid categoryId, subcategoryId or subsubcategoryId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"not-an-id\",\n  \"subsubcategoryId\": \"{{wirelessHeadPhoneLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V6 Genuine leaf mismatch \u2014 Health Tracker leaf under Audio (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This sub-subcategory does not belong to the selected subcategory\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"subsubcategoryId\": \"{{healthTrackerLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V7 Nonexistent category (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{nonexistentObjectId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V8 Nonexistent subcategory (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This subcategory does not belong to the selected category\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{nonexistentObjectId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Only Electronics exists, so a real subcategory of a different real category cannot be constructed."
+          }
+        },
+        {
+          "name": "V9 Link equal to the Smart Watch's primary path (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This category path is already the product's primary category\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{wearablesSubId}}\",\n  \"subsubcategoryId\": \"{{smartWatchesLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V10 Link equal to the laptop's subcategory-level primary path (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This category path is already the product's primary category\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{laptopProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{laptopProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{laptopsSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V11 Duplicate of K1 (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This product is already listed under this category path\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{wearablesSubId}}\",\n  \"subsubcategoryId\": \"{{healthTrackerLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V12 Duplicate of K2, subcategory level (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This product is already listed under this category path\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V13 Nonexistent product (404, non-leaking)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{nonexistentObjectId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{nonexistentObjectId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V14 Malformed product id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid product id\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/not-an-id/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "not-an-id",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "V15 Create without token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Not authorized, no token provided\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Public list",
+      "item": [
+        {
+          "name": "G1 Public list \u2014 Smart Watch has 3 links with populated names",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const links = pm.response.json().data || [];",
+                  "pm.test('3 link(s) listed', function () { pm.expect(links.length).to.eql(3); });",
+                  "const byId = function (v) { return links.find(function (l) { return l._id === pm.environment.get(v); }); };",
+                  "pm.test('Health Tracker link populated', function () { const l = byId('watchHealthLinkId'); pm.expect(l.categoryId.name).to.eql('Electronics'); pm.expect(l.subcategoryId.name).to.eql('Wearables'); pm.expect(l.subSubCategoryId.name).to.eql('Health Tracker'); });",
+                  "pm.test('Audio subcategory-level link has no leaf', function () { const l = byId('watchAudioLinkId'); pm.expect(l.subcategoryId.name).to.eql('Audio'); pm.expect(l.categoryLevel).to.eql('subcategory'); pm.expect(l.subSubCategoryId).to.eql(null); });",
+                  "pm.test('Wireless Head Phone link populated', function () { pm.expect(byId('watchWirelessLinkId').subSubCategoryId.name).to.eql('Wireless Head Phone'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G2 Public list \u2014 iPhone has 1 link",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const links = pm.response.json().data || [];",
+                  "pm.test('1 link(s) listed', function () { pm.expect(links.length).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G3 Public list \u2014 nonexistent product (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{nonexistentObjectId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{nonexistentObjectId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G4 Public list \u2014 malformed product id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid product id\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/not-an-id/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "not-an-id",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Primary path vs secondary links",
+      "item": [
+        {
+          "name": "P1 updateProduct \u2014 Smart Watch primary \u2192 Health Tracker equals link K1 (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This category path is already listed as a secondary category for this product\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{healthTrackerLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "P2 dashboard editProduct \u2014 primary \u2192 Audio subcategory level equals link K2 (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This category path is already listed as a secondary category for this product\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subcategory\",\n  \"subcategoryId\": \"{{audioSubId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "P3 updateProduct \u2014 primary \u2192 Audio / Wireless Head Phone equals link K3 (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"This category path is already listed as a secondary category for this product\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"subsubcategoryId\": \"{{wirelessHeadPhoneLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "P4 dashboard editProduct \u2014 primary \u2192 Neck bands is NOT a link (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "pm.test('leaf = Neck bands', function () { pm.expect(__json.data.product.subSubCategoryId).to.eql(pm.environment.get('neckBandsLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{neckBandsLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "P5 updateProduct \u2014 restore Smart Watch primary to Smart Watches (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "pm.test('leaf = Smart Watches', function () { pm.expect(__json.data.subSubCategoryId).to.eql(pm.environment.get('smartWatchesLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subsubcategoryId\": \"{{smartWatchesLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 Delete links",
+      "item": [
+        {
+          "name": "X1 Delete link \u2014 malformed link id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () { pm.response.to.have.status(400); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Invalid category link id\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links/not-an-id",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links",
+                "not-an-id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "X2 Delete link \u2014 nonexistent link id (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links/{{nonexistentObjectId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links",
+                "{{nonexistentObjectId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "X3 Delete link \u2014 Smart Watch's link id via the iPhone URL (404, links are product-scoped)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}/category-links/{{watchAudioLinkId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}",
+                "category-links",
+                "{{watchAudioLinkId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "X4 Delete link \u2014 nonexistent product (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{nonexistentObjectId}}/category-links/{{watchAudioLinkId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{nonexistentObjectId}}",
+                "category-links",
+                "{{watchAudioLinkId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "X5 Delete link without token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () { pm.response.to.have.status(401); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Not authorized, no token provided\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links/{{watchAudioLinkId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links",
+                "{{watchAudioLinkId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "X6 Delete the Audio subcategory-level link (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link removed successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links/{{watchAudioLinkId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links",
+                "{{watchAudioLinkId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "X7 Delete the same link again (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links/{{watchAudioLinkId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links",
+                "{{watchAudioLinkId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "X8 Public list \u2014 2 links remain, Audio link gone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const links = pm.response.json().data || [];",
+                  "pm.test('2 link(s) listed', function () { pm.expect(links.length).to.eql(2); });",
+                  "pm.test('Audio link gone', function () { pm.expect(links.some(function (l) { return l._id === pm.environment.get('watchAudioLinkId'); })).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "X9 dashboard editProduct \u2014 primary \u2192 Audio subcategory level now allowed (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/seller/dashboard/product/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "seller",
+                "dashboard",
+                "product",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subcategory\",\n  \"subcategoryId\": \"{{audioSubId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "X10 Restore Smart Watch primary to Wearables \u2192 Smart Watches (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });",
+                  "pm.test('restored', function () { pm.expect(__json.data.categoryLevel).to.eql('subSubCategory'); pm.expect(__json.data.subSubCategoryId).to.eql(pm.environment.get('smartWatchesLeafId')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{watchProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{watchProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryLevel\": \"subSubCategory\",\n  \"subcategoryId\": \"{{wearablesSubId}}\",\n  \"subsubcategoryId\": \"{{smartWatchesLeafId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 D3 product deletion + D10 inactive listing",
+      "item": [
+        {
+          "name": "D1 Delete iPhone \u2014 has an ACTIVE ad (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Cannot delete this product while an advertisement is using it\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{iphoneProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{iphoneProductId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D2 Delete camera \u2014 has a PAUSED ad (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', function () { pm.response.to.have.status(409); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Cannot delete this product while an advertisement is using it\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{cameraProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{cameraProductId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D3 Create disposable product (Phase 21 S3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product created successfully\"); });",
+                  "if (__json.data && __json.data._id) pm.environment.set('disposableProductId', __json.data._id);",
+                  "console.log('Stage 3 disposable product id: ' + (__json.data && __json.data._id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productName\": \"Disposable Power Bank (Phase 21 S3)\",\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{mobileSubId}}\",\n  \"subsubcategoryId\": \"{{powerBankLeafId}}\",\n  \"quantity\": 3,\n  \"actualPrice\": 1499,\n  \"brand\": \"Stage3\",\n  \"description\": \"Deleted again by D11\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D4 Make the disposable product inactive",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"inactive\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D5 Seller adds a link to the INACTIVE product (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link created successfully\"); });",
+                  "const l = __json.data || {};",
+                  "pm.test('productId', function () { pm.expect(l.productId).to.eql(pm.environment.get('disposableProductId')); });",
+                  "pm.test('categoryLevel subcategory', function () { pm.expect(l.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('sellerId stored', function () { pm.expect(l.sellerId).to.be.a('string'); });",
+                  "pm.test('leaf', function () { pm.expect(l.subSubCategoryId).to.eql(null); });",
+                  "if (l._id) pm.environment.set('disposableLinkId', l._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{batteriesSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D6 Public list for the INACTIVE product (404, D10)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "D7 Make the disposable product active again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product updated successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"active\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D8 Add a second link (Audio, subcategory level)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Category link created successfully\"); });",
+                  "const l = __json.data || {};",
+                  "pm.test('productId', function () { pm.expect(l.productId).to.eql(pm.environment.get('disposableProductId')); });",
+                  "pm.test('categoryLevel subcategory', function () { pm.expect(l.categoryLevel).to.eql('subcategory'); });",
+                  "pm.test('sellerId stored', function () { pm.expect(l.sellerId).to.be.a('string'); });",
+                  "pm.test('leaf', function () { pm.expect(l.subSubCategoryId).to.eql(null); });",
+                  "if (l._id) pm.environment.set('disposableLink2Id', l._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}",
+                "category-links"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{electronicsId}}\",\n  \"subcategoryId\": \"{{audioSubId}}\",\n  \"categoryLevel\": \"subcategory\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D9 Public list \u2014 active disposable product shows 2 links",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const links = pm.response.json().data || [];",
+                  "pm.test('2 link(s) listed', function () { pm.expect(links.length).to.eql(2); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "D10 Delete the disposable product \u2014 no blocking ad (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product deleted successfully\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D11 Seller GET of the deleted product (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D12 Public link list of the deleted product (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}/category-links",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}",
+                "category-links"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "D13 Deleting one of its links now finds no product (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+                  "const __json = pm.response.json();",
+                  "pm.test('Exact message', function () { pm.expect(__json.message).to.eql(\"Product not found\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:5000/api/products/{{disposableProductId}}/category-links/{{disposableLinkId}}",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "5000",
+              "path": [
+                "api",
+                "products",
+                "{{disposableProductId}}",
+                "category-links",
+                "{{disposableLinkId}}"
+              ]
+            },
+            "description": "Links are cascade-deleted by D10. The API has no way to list links of a deleted product; an optional read-only Compass check is in the report."
+          }
+        }
+      ]
+    }
+  ]
+}

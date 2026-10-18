@@ -1,0 +1,2098 @@
+{
+ "info": {
+  "_postman_id": "4d770439-19e0-4769-ad4c-fa45871a662b",
+  "name": "Travel Stage 10 - Travel Insurance (indicative demo plans)",
+  "description": "Prepared by Claude for the user to run from the repository root; not executed by Claude against the live backend. READ-ONLY: every travel request is a GET (plus write attempts that must be answered 404 because no write route exists); the only other POST is the existing seller login. All travel data is FICTITIOUS internal catalogue data, not live availability; no booking, payment, PNR, ticketing or cancellation exists. Requires the Travel Stage 10 insurance plan fixture (8 rows) and the backend restarted with the Stage 3-10 travel modules. EXPIRY: dates before today (Asia/Kolkata) are rejected, so this suite passes only until 2027-12-15 inclusive. Any failed check stops the run. May be rerun.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('TRAVEL ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p._id, p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  H.overview = function (d) { d = d || {}; return JSON.stringify([d.productStatistics, d.customerStatistics, d.revenueStatistics, d.stockAlerts, (d.productViewStatistics || {}).totalViews]); };\n  // A successful catalogue response: exact message, exact data (computed independently when the suite was built).\n  H.ok = function (message, expected, cfg) {\n    cfg = cfg || {};\n    var d = json.data || {};\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success true, message \"' + message + '\"', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql(message); });\n    H.check('data source is labelled \"' + expected.dataSource + '\"', function () { pm.expect(d.dataSource).to.eql(expected.dataSource); });\n    if (cfg.listKey) {\n      H.check('exactly the expected items, in the expected order (' + expected[cfg.listKey].length + ')', function () {\n        pm.expect((d[cfg.listKey] || []).map(function (x) { return x._id || x.key; })).to.eql(expected[cfg.listKey].map(function (x) { return x._id || x.key; }));\n      });\n    }\n    if (cfg.hidden) {\n      H.check('internal catalogue fields are never exposed (' + cfg.hidden.join(', ') + ')', function () {\n        var items = cfg.listKey ? (d[cfg.listKey] || []) : [d[cfg.itemKey] || {}];\n        items.forEach(function (x) { cfg.hidden.forEach(function (k) { pm.expect(x, k).to.not.have.property(k); }); });\n      });\n    }\n    H.check('data is exactly the expected response (every field and value)', function () { pm.expect(d).to.eql(expected); });\n  };\n  H.bad = function (pattern) {\n    H.check('Status code is 400', function () { pm.response.to.have.status(400); });\n    H.check('success is false and no data is returned', function () { pm.expect(json.success).to.eql(false); pm.expect(json).to.not.have.property('data'); });\n    H.check('message explains the rejection', function () { pm.expect(json.message).to.be.a('string'); pm.expect(json.message).to.match(pattern); });\n  };\n  H.notFound = function (message) {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('success false, message \"' + message + '\", no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(message); pm.expect(json).to.not.have.property('data'); });\n  };\n  H.noRoute = function () {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('answered by the application 404 handler (no such route exists)', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.match(/^Route .* not found$/); pm.expect(json).to.not.have.property('data'); });\n  };\n  return H;\n})",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Baselines",
+   "item": [
+    {
+     "name": "A01 Seller login (used only for the existing-module baselines)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"baseProducts\", \"baseOverview\", \"taxonomySnapshot\", \"firstSnapshot\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Baseline - fingerprint of every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "if (!H.failed()) pm.environment.set('baseProducts', JSON.stringify(list.map(H.fingerprint).sort()));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A03 Baseline - seller dashboard overview",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard statistics present', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "if (!H.failed()) pm.environment.set('baseOverview', H.overview(d));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A04 Baseline - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('Stage 1 taxonomy still has 9 groups and 51 entries', function () { const g = json.data.groups; pm.expect(g.length).to.eql(9); pm.expect(g.reduce(function (n, x) { return n + x.items.length; }, 0)).to.eql(51); });",
+         "if (!H.failed()) pm.environment.set('taxonomySnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Options",
+   "item": [
+    {
+     "name": "O01 Travel insurance options - exact static content (policyIssued false)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Travel insurance options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"coverageScopes\": [{\"key\": \"domestic\", \"label\": \"Domestic\"}, {\"key\": \"international\", \"label\": \"International\"}], \"planTypes\": [{\"key\": \"individual\", \"label\": \"Individual\"}, {\"key\": \"family\", \"label\": \"Family\"}, {\"key\": \"student\", \"label\": \"Student\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Indicative premium: lowest first\"}, {\"key\": \"sumInsuredDesc\", \"label\": \"Sum insured: highest first\"}], \"limits\": {\"travellers\": {\"min\": 1, \"max\": 9, \"default\": 1}, \"tripDays\": {\"min\": 1, \"max\": 365}}, \"defaults\": {\"travellers\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"domestic-insurance\", \"label\": \"Domestic Insurance\", \"filter\": {\"scope\": \"domestic\"}}, {\"taxonomyKey\": \"international-insurance\", \"label\": \"International Insurance\", \"filter\": {\"scope\": \"international\"}}, {\"taxonomyKey\": \"family-insurance\", \"label\": \"Family Insurance\", \"filter\": {\"planType\": \"family\"}}, {\"taxonomyKey\": \"student-insurance\", \"label\": \"Student Insurance\", \"filter\": {\"planType\": \"student\"}}], \"pricing\": {\"currency\": \"INR\", \"per\": \"travellerDay\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}, \"policyIssued\": false}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "check('every category maps an entry of the Stage 1 taxonomy group \"travel-insurance\", in order', function () { const g = JSON.parse(env('taxonomySnapshot')).data.groups.filter(function (x) { return x.key === \"travel-insurance\"; })[0]; pm.expect((json.data.categories || []).map(function (c) { return [c.taxonomyKey, c.label]; })).to.eql(g.items.map(function (i) { return [i.key, i.label]; })); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/options",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "options"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "O02 Options identical with a token and stray parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Travel insurance options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"coverageScopes\": [{\"key\": \"domestic\", \"label\": \"Domestic\"}, {\"key\": \"international\", \"label\": \"International\"}], \"planTypes\": [{\"key\": \"individual\", \"label\": \"Individual\"}, {\"key\": \"family\", \"label\": \"Family\"}, {\"key\": \"student\", \"label\": \"Student\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Indicative premium: lowest first\"}, {\"key\": \"sumInsuredDesc\", \"label\": \"Sum insured: highest first\"}], \"limits\": {\"travellers\": {\"min\": 1, \"max\": 9, \"default\": 1}, \"tripDays\": {\"min\": 1, \"max\": 365}}, \"defaults\": {\"travellers\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"domestic-insurance\", \"label\": \"Domestic Insurance\", \"filter\": {\"scope\": \"domestic\"}}, {\"taxonomyKey\": \"international-insurance\", \"label\": \"International Insurance\", \"filter\": {\"scope\": \"international\"}}, {\"taxonomyKey\": \"family-insurance\", \"label\": \"Family Insurance\", \"filter\": {\"planType\": \"family\"}}, {\"taxonomyKey\": \"student-insurance\", \"label\": \"Student Insurance\", \"filter\": {\"planType\": \"student\"}}], \"pricing\": {\"currency\": \"INR\", \"per\": \"travellerDay\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}, \"policyIssued\": false}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/options?x=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "options"
+       ],
+       "query": [
+        {
+         "key": "x",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Search - matching",
+   "item": [
+    {
+     "name": "S01 International, 7-day trip, 1 traveller - fixture precondition",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"international\", \"startDate\": \"2027-12-15\", \"endDate\": \"2027-12-21\", \"tripDays\": 7, \"travellers\": 1, \"planType\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000003\", \"planName\": \"Demo Global Explorer\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"individual\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Trip cancellation\", \"Passport loss\"], \"minTripDays\": 1, \"maxTripDays\": 90, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 60, \"discountPremium\": 48, \"effectivePremium\": 48, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 7, \"indicativeTotal\": 336}, {\"_id\": \"66f1b0000000000000000004\", \"planName\": \"Demo Global Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"family\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 60, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 50, \"discountPremium\": null, \"effectivePremium\": 50, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 7, \"indicativeTotal\": 350}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "check('every response carries the not-a-quote disclaimer', function () { pm.expect(json.data.disclaimer).to.match(/not an insurance quote/); });",
+         "check('indicativeTotal = effective premium x 1 traveller x 7 days', function () { json.data.plans.forEach(function (p) { pm.expect(p.indicativeTotal).to.eql(p.premium.effectivePremium * 7); }); });",
+         "if (!H.failed()) pm.environment.set('firstSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2027-12-21",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S02 International, 2 travellers (individual plans drop out)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"international\", \"startDate\": \"2027-12-15\", \"endDate\": \"2027-12-21\", \"tripDays\": 7, \"travellers\": 2, \"planType\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000004\", \"planName\": \"Demo Global Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"family\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 60, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 50, \"discountPremium\": null, \"effectivePremium\": 50, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 2, \"tripDays\": 7, \"indicativeTotal\": 700}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2027-12-21&travellers=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        },
+        {
+         "key": "travellers",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S03 Domestic, 7 days",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"domestic\", \"startDate\": \"2027-12-15\", \"endDate\": \"2027-12-21\", \"tripDays\": 7, \"travellers\": 1, \"planType\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000002\", \"planName\": \"Demo Domestic Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"family\", \"sumInsured\": 300000, \"benefits\": [\"Medical expenses\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 30, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 15, \"discountPremium\": 12, \"effectivePremium\": 12, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 7, \"indicativeTotal\": 84}, {\"_id\": \"66f1b0000000000000000001\", \"planName\": \"Demo Domestic Basic\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"individual\", \"sumInsured\": 100000, \"benefits\": [\"Medical expenses\", \"Trip delay\"], \"minTripDays\": 1, \"maxTripDays\": 30, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 20, \"discountPremium\": null, \"effectivePremium\": 20, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 7, \"indicativeTotal\": 140}, {\"_id\": \"66f1b0000000000000000008\", \"planName\": \"Demo Domestic Plus\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"individual\", \"sumInsured\": 200000, \"benefits\": [\"Medical expenses\", \"Personal accident\"], \"minTripDays\": 1, \"maxTripDays\": 15, \"maxTravellers\": 2, \"premium\": {\"premiumPerTravellerPerDay\": 25, \"discountPremium\": 22, \"effectivePremium\": 22, \"discountPercent\": 12, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 7, \"indicativeTotal\": 154}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=domestic&startDate=2027-12-15&endDate=2027-12-21",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S04 Domestic, 7 days, 2 travellers",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"domestic\", \"startDate\": \"2027-12-15\", \"endDate\": \"2027-12-21\", \"tripDays\": 7, \"travellers\": 2, \"planType\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000002\", \"planName\": \"Demo Domestic Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"family\", \"sumInsured\": 300000, \"benefits\": [\"Medical expenses\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 30, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 15, \"discountPremium\": 12, \"effectivePremium\": 12, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 2, \"tripDays\": 7, \"indicativeTotal\": 168}, {\"_id\": \"66f1b0000000000000000008\", \"planName\": \"Demo Domestic Plus\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"individual\", \"sumInsured\": 200000, \"benefits\": [\"Medical expenses\", \"Personal accident\"], \"minTripDays\": 1, \"maxTripDays\": 15, \"maxTravellers\": 2, \"premium\": {\"premiumPerTravellerPerDay\": 25, \"discountPremium\": 22, \"effectivePremium\": 22, \"discountPercent\": 12, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 2, \"tripDays\": 7, \"indicativeTotal\": 308}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=domestic&startDate=2027-12-15&endDate=2027-12-21&travellers=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        },
+        {
+         "key": "travellers",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S05 International, 37 days (long-stay and student plans qualify)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"international\", \"startDate\": \"2027-12-15\", \"endDate\": \"2028-01-20\", \"tripDays\": 37, \"travellers\": 1, \"planType\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000005\", \"planName\": \"Demo Student Abroad\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"student\", \"sumInsured\": 3000000, \"benefits\": [\"Medical expenses\", \"Study interruption\"], \"minTripDays\": 30, \"maxTripDays\": 365, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 40, \"discountPremium\": null, \"effectivePremium\": 40, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 37, \"indicativeTotal\": 1480}, {\"_id\": \"66f1b0000000000000000003\", \"planName\": \"Demo Global Explorer\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"individual\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Trip cancellation\", \"Passport loss\"], \"minTripDays\": 1, \"maxTripDays\": 90, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 60, \"discountPremium\": 48, \"effectivePremium\": 48, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 37, \"indicativeTotal\": 1776}, {\"_id\": \"66f1b0000000000000000004\", \"planName\": \"Demo Global Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"family\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 60, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 50, \"discountPremium\": null, \"effectivePremium\": 50, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 37, \"indicativeTotal\": 1850}, {\"_id\": \"66f1b0000000000000000006\", \"planName\": \"Demo Long Stay\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"individual\", \"sumInsured\": 4000000, \"benefits\": [\"Emergency medical\"], \"minTripDays\": 31, \"maxTripDays\": 180, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 55, \"discountPremium\": null, \"effectivePremium\": 55, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 37, \"indicativeTotal\": 2035}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 4, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2028-01-20",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2028-01-20"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S06 planType=student, 37 days",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"international\", \"startDate\": \"2027-12-15\", \"endDate\": \"2028-01-20\", \"tripDays\": 37, \"travellers\": 1, \"planType\": \"student\", \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000005\", \"planName\": \"Demo Student Abroad\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"student\", \"sumInsured\": 3000000, \"benefits\": [\"Medical expenses\", \"Study interruption\"], \"minTripDays\": 30, \"maxTripDays\": 365, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 40, \"discountPremium\": null, \"effectivePremium\": 40, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 37, \"indicativeTotal\": 1480}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2028-01-20&planType=student",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2028-01-20"
+        },
+        {
+         "key": "planType",
+         "value": "student"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S07 Domestic, 20 days (the 15-day plan drops out)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"domestic\", \"startDate\": \"2027-12-15\", \"endDate\": \"2028-01-03\", \"tripDays\": 20, \"travellers\": 1, \"planType\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000002\", \"planName\": \"Demo Domestic Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"family\", \"sumInsured\": 300000, \"benefits\": [\"Medical expenses\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 30, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 15, \"discountPremium\": 12, \"effectivePremium\": 12, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 20, \"indicativeTotal\": 240}, {\"_id\": \"66f1b0000000000000000001\", \"planName\": \"Demo Domestic Basic\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"individual\", \"sumInsured\": 100000, \"benefits\": [\"Medical expenses\", \"Trip delay\"], \"minTripDays\": 1, \"maxTripDays\": 30, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 20, \"discountPremium\": null, \"effectivePremium\": 20, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 20, \"indicativeTotal\": 400}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=domestic&startDate=2027-12-15&endDate=2028-01-03",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2028-01-03"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S08 Same-day trip (1 day)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"domestic\", \"startDate\": \"2027-12-15\", \"endDate\": \"2027-12-15\", \"tripDays\": 1, \"travellers\": 1, \"planType\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000002\", \"planName\": \"Demo Domestic Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"family\", \"sumInsured\": 300000, \"benefits\": [\"Medical expenses\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 30, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 15, \"discountPremium\": 12, \"effectivePremium\": 12, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 1, \"indicativeTotal\": 12}, {\"_id\": \"66f1b0000000000000000001\", \"planName\": \"Demo Domestic Basic\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"individual\", \"sumInsured\": 100000, \"benefits\": [\"Medical expenses\", \"Trip delay\"], \"minTripDays\": 1, \"maxTripDays\": 30, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 20, \"discountPremium\": null, \"effectivePremium\": 20, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 1, \"indicativeTotal\": 20}, {\"_id\": \"66f1b0000000000000000008\", \"planName\": \"Demo Domestic Plus\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"domestic\", \"planType\": \"individual\", \"sumInsured\": 200000, \"benefits\": [\"Medical expenses\", \"Personal accident\"], \"minTripDays\": 1, \"maxTripDays\": 15, \"maxTravellers\": 2, \"premium\": {\"premiumPerTravellerPerDay\": 25, \"discountPremium\": 22, \"effectivePremium\": 22, \"discountPercent\": 12, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 1, \"indicativeTotal\": 22}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=domestic&startDate=2027-12-15&endDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S09 No plan covers 200 days for a family",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"international\", \"startDate\": \"2027-12-15\", \"endDate\": \"2028-07-01\", \"tripDays\": 200, \"travellers\": 1, \"planType\": \"family\", \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 0, \"totalPages\": 0}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2028-07-01&planType=family",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2028-07-01"
+        },
+        {
+         "key": "planType",
+         "value": "family"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Search - order and paging",
+   "item": [
+    {
+     "name": "P01 sort=sumInsuredDesc (equal sums ordered by premium)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"international\", \"startDate\": \"2027-12-15\", \"endDate\": \"2027-12-21\", \"tripDays\": 7, \"travellers\": 1, \"planType\": null, \"sort\": \"sumInsuredDesc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000003\", \"planName\": \"Demo Global Explorer\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"individual\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Trip cancellation\", \"Passport loss\"], \"minTripDays\": 1, \"maxTripDays\": 90, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 60, \"discountPremium\": 48, \"effectivePremium\": 48, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 7, \"indicativeTotal\": 336}, {\"_id\": \"66f1b0000000000000000004\", \"planName\": \"Demo Global Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"family\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 60, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 50, \"discountPremium\": null, \"effectivePremium\": 50, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 7, \"indicativeTotal\": 350}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2027-12-21&sort=sumInsuredDesc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        },
+        {
+         "key": "sort",
+         "value": "sumInsuredDesc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P02 Paging - limit 1, page 2",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plans fetched successfully\", {\"search\": {\"scope\": \"international\", \"startDate\": \"2027-12-15\", \"endDate\": \"2028-01-20\", \"tripDays\": 37, \"travellers\": 1, \"planType\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plans\": [{\"_id\": \"66f1b0000000000000000003\", \"planName\": \"Demo Global Explorer\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"individual\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Trip cancellation\", \"Passport loss\"], \"minTripDays\": 1, \"maxTripDays\": 90, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 60, \"discountPremium\": 48, \"effectivePremium\": 48, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 37, \"indicativeTotal\": 1776}], \"pagination\": {\"page\": 2, \"limit\": 1, \"total\": 4, \"totalPages\": 4}}, {\"listKey\": \"plans\", \"itemKey\": null, \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2028-01-20&limit=1&page=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2028-01-20"
+        },
+        {
+         "key": "limit",
+         "value": "1"
+        },
+        {
+         "key": "page",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Plan detail",
+   "item": [
+    {
+     "name": "D01 Detail - default 1 traveller, 1 day",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plan fetched successfully\", {\"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plan\": {\"_id\": \"66f1b0000000000000000003\", \"planName\": \"Demo Global Explorer\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"individual\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Trip cancellation\", \"Passport loss\"], \"minTripDays\": 1, \"maxTripDays\": 90, \"maxTravellers\": 1, \"premium\": {\"premiumPerTravellerPerDay\": 60, \"discountPremium\": 48, \"effectivePremium\": 48, \"discountPercent\": 20, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 1, \"tripDays\": 1, \"indicativeTotal\": 48}}, {\"listKey\": null, \"itemKey\": \"plan\", \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/66f1b0000000000000000003",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "66f1b0000000000000000003"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Detail - 4 travellers, 10 days",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Insurance plan fetched successfully\", {\"dataSource\": \"internal-catalog\", \"disclaimer\": \"Indicative catalogue premiums for fictitious demo plans only. This is not an insurance quote or offer; no policy is sold or issued and no cover is provided.\", \"plan\": {\"_id\": \"66f1b0000000000000000004\", \"planName\": \"Demo Global Family\", \"providerName\": \"Demo Insure\", \"coverageScope\": \"international\", \"planType\": \"family\", \"sumInsured\": 5000000, \"benefits\": [\"Emergency medical\", \"Baggage loss\"], \"minTripDays\": 1, \"maxTripDays\": 60, \"maxTravellers\": 6, \"premium\": {\"premiumPerTravellerPerDay\": 50, \"discountPremium\": null, \"effectivePremium\": 50, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"travellerDay\"}, \"travellers\": 4, \"tripDays\": 10, \"indicativeTotal\": 2000}}, {\"listKey\": null, \"itemKey\": \"plan\", \"hidden\": [\"isFeatured\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectivePremium\", \"premiumPerTravellerPerDay\", \"discountPremium\", \"policyNumber\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/66f1b0000000000000000004?travellers=4&tripDays=10",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "66f1b0000000000000000004"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "4"
+        },
+        {
+         "key": "tripDays",
+         "value": "10"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Inactive plan is not found",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Insurance plan not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/66f1b0000000000000000007",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "66f1b0000000000000000007"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D04 Well-formed unknown id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Insurance plan not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/66f1b00000000000000000ff",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "66f1b00000000000000000ff"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D05 Malformed id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Invalid insurance plan id$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "not-an-id"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D06 tripDays=366",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^tripDays must be a whole number between 1 and 365$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/66f1b0000000000000000001?tripDays=366",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "66f1b0000000000000000001"
+       ],
+       "query": [
+        {
+         "key": "tripDays",
+         "value": "366"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Invalid requests and absent write routes",
+   "item": [
+    {
+     "name": "X01 No parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Missing required parameter\\(s\\): scope, startDate, endDate$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X02 scope=global",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^scope must be one of: domestic, international$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=global&startDate=2027-12-15&endDate=2027-12-21",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "global"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X03 Past startDate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^startDate must not be in the past \\(today is \\d{4}-\\d{2}-\\d{2} in Asia\\/Kolkata\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=domestic&startDate=2020-01-01&endDate=2020-01-05",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "startDate",
+         "value": "2020-01-01"
+        },
+        {
+         "key": "endDate",
+         "value": "2020-01-05"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X04 Impossible endDate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^endDate must be a real date in YYYY-MM-DD format$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=domestic&startDate=2027-12-15&endDate=2027-12-32",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-32"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X05 endDate before startDate",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^endDate must not be before startDate$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=domestic&startDate=2027-12-15&endDate=2027-12-14",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "domestic"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-14"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X06 Trip longer than 365 days",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^A trip can be at most 365 days$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2028-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2028-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X07 travellers=10",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 9$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2027-12-21&travellers=10",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        },
+        {
+         "key": "travellers",
+         "value": "10"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X08 planType=senior",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^planType must be one of: individual, family, student$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2027-12-21&planType=senior",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        },
+        {
+         "key": "planType",
+         "value": "senior"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X09 sort=claimsDesc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^sort must be one of: priceAsc, sumInsuredDesc$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2027-12-21&sort=claimsDesc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        },
+        {
+         "key": "sort",
+         "value": "claimsDesc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X10 Unsupported parameter (no ages, no purchase)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): age\\./);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2027-12-21&age=30",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        },
+        {
+         "key": "age",
+         "value": "30"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X11 No purchase route - POST /api/travel/insurance/search",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"scope\": \"domestic\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X12 No write route - PUT /api/travel/insurance/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/66f1b0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "66f1b0000000000000000001"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"premiumPerTravellerPerDay\": 1\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X13 No write route - DELETE /api/travel/insurance/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/66f1b0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "66f1b0000000000000000001"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X14 No such path - GET /api/travel/insurance",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Untouched proof",
+   "item": [
+    {
+     "name": "Z01 Untouched - every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('every seller product unchanged since the start', function () { pm.expect(JSON.stringify((json.data || []).map(H.fingerprint).sort())).to.eql(env('baseProducts')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z02 Untouched - seller dashboard overview (orders, revenue, payments, stock, views)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('dashboard figures identical to the start', function () { pm.expect(H.overview(json.data)).to.eql(env('baseOverview')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z03 Untouched - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('byte-identical to the start', function () { pm.expect(JSON.stringify(json)).to.eql(env('taxonomySnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z04 S01 international search unchanged after every request above",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('response identical to the first request of this suite (nothing was created, changed or removed)', function () { pm.expect(JSON.stringify(json)).to.eql(env('firstSnapshot')); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('TRAVEL STAGE 10 COMPLETE. Read-only; may be rerun until 2027-12-15 (Asia/Kolkata).');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/insurance/search?scope=international&startDate=2027-12-15&endDate=2027-12-21",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "insurance",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "scope",
+         "value": "international"
+        },
+        {
+         "key": "startDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "endDate",
+         "value": "2027-12-21"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

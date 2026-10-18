@@ -1,0 +1,2401 @@
+{
+ "info": {
+  "_postman_id": "13bac34c-aafe-44fe-8ec4-aab05a79e04c",
+  "name": "Travel Stage 5 - Bus Booking (catalogue search)",
+  "description": "Prepared by Claude for the user to run from the repository root; not executed by Claude against the live backend. READ-ONLY: every travel request is a GET (plus write attempts that must be answered 404 because no write route exists); the only other POST is the existing seller login. All travel data is FICTITIOUS internal catalogue data, not live availability; no booking, payment, PNR, ticketing or cancellation exists. Requires the Travel Stage 5 bus fixture (10 rows) and the backend restarted with the Stage 3-10 travel modules. EXPIRY: dates before today (Asia/Kolkata) are rejected, so this suite passes only until 2027-12-15 inclusive. Any failed check stops the run. May be rerun.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "helpers",
+   "value": "(function (pm, postman) {\n  var failed = false;\n  var json = {}; try { json = pm.response.json(); } catch (e) { json = {}; }\n  var H = { json: json };\n  H.failed = function () { return failed; };\n  H.env = function (k) { return pm.environment.get(k); };\n  H.check = function (name, fn) { pm.test(name, function () { try { fn(); } catch (e) { failed = true; throw e; } }); };\n  H.stop = function () {\n    if (failed) {\n      console.log('TRAVEL ABORT: \"' + pm.info.requestName + '\" failed - no further request will be sent.');\n      if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(null); } else if (postman) { postman.setNextRequest(null); }\n    }\n    return failed;\n  };\n  H.check('No 5xx server error', function () { pm.expect(pm.response.code).to.be.below(500); });\n  H.fingerprint = function (p) { return [p._id, p.name, p.stock, p.actualPrice, p.discountPrice, p.status, p.viewCount, p.categoryLevel, p.categoryId, p.subcategoryId, p.subSubCategoryId, p.brand, p.updatedAt].join('|'); };\n  H.overview = function (d) { d = d || {}; return JSON.stringify([d.productStatistics, d.customerStatistics, d.revenueStatistics, d.stockAlerts, (d.productViewStatistics || {}).totalViews]); };\n  // A successful catalogue response: exact message, exact data (computed independently when the suite was built).\n  H.ok = function (message, expected, cfg) {\n    cfg = cfg || {};\n    var d = json.data || {};\n    H.check('Status code is 200', function () { pm.response.to.have.status(200); });\n    H.check('envelope: success true, message \"' + message + '\"', function () { pm.expect(json.success).to.eql(true); pm.expect(json.message).to.eql(message); });\n    H.check('data source is labelled \"' + expected.dataSource + '\"', function () { pm.expect(d.dataSource).to.eql(expected.dataSource); });\n    if (cfg.listKey) {\n      H.check('exactly the expected items, in the expected order (' + expected[cfg.listKey].length + ')', function () {\n        pm.expect((d[cfg.listKey] || []).map(function (x) { return x._id || x.key; })).to.eql(expected[cfg.listKey].map(function (x) { return x._id || x.key; }));\n      });\n    }\n    if (cfg.hidden) {\n      H.check('internal catalogue fields are never exposed (' + cfg.hidden.join(', ') + ')', function () {\n        var items = cfg.listKey ? (d[cfg.listKey] || []) : [d[cfg.itemKey] || {}];\n        items.forEach(function (x) { cfg.hidden.forEach(function (k) { pm.expect(x, k).to.not.have.property(k); }); });\n      });\n    }\n    H.check('data is exactly the expected response (every field and value)', function () { pm.expect(d).to.eql(expected); });\n  };\n  H.bad = function (pattern) {\n    H.check('Status code is 400', function () { pm.response.to.have.status(400); });\n    H.check('success is false and no data is returned', function () { pm.expect(json.success).to.eql(false); pm.expect(json).to.not.have.property('data'); });\n    H.check('message explains the rejection', function () { pm.expect(json.message).to.be.a('string'); pm.expect(json.message).to.match(pattern); });\n  };\n  H.notFound = function (message) {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('success false, message \"' + message + '\", no data', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.eql(message); pm.expect(json).to.not.have.property('data'); });\n  };\n  H.noRoute = function () {\n    H.check('Status code is 404', function () { pm.response.to.have.status(404); });\n    H.check('answered by the application 404 handler (no such route exists)', function () { pm.expect(json.success).to.eql(false); pm.expect(json.message).to.match(/^Route .* not found$/); pm.expect(json).to.not.have.property('data'); });\n  };\n  return H;\n})",
+   "type": "string"
+  }
+ ],
+ "item": [
+  {
+   "name": "0 Baselines",
+   "item": [
+    {
+     "name": "A01 Seller login (used only for the existing-module baselines)",
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "[\"token\", \"baseProducts\", \"baseOverview\", \"taxonomySnapshot\", \"firstSnapshot\"].forEach(function (k) { pm.environment.set(k, ''); });"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('seller token received', function () { pm.expect(json.token).to.be.a('string').and.not.empty; });",
+         "if (!H.failed()) pm.environment.set('token', json.token);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/login",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "login"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"email\": \"{{sellerLoginEmail}}\",\n  \"password\": \"{{sellerLoginPassword}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "A02 Baseline - fingerprint of every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const list = json.data || [];",
+         "check('seller product list is a non-empty array', function () { pm.expect(list).to.be.an('array'); pm.expect(list.length).to.be.at.least(1); });",
+         "if (!H.failed()) pm.environment.set('baseProducts', JSON.stringify(list.map(H.fingerprint).sort()));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A03 Baseline - seller dashboard overview",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "const d = json.data || {};",
+         "check('dashboard statistics present', function () { ['productStatistics', 'customerStatistics', 'revenueStatistics', 'stockAlerts', 'productViewStatistics'].forEach(function (k) { pm.expect(d[k], k).to.be.an('object'); }); });",
+         "if (!H.failed()) pm.environment.set('baseOverview', H.overview(d));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "A04 Baseline - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('Stage 1 taxonomy still has 9 groups and 51 entries', function () { const g = json.data.groups; pm.expect(g.length).to.eql(9); pm.expect(g.reduce(function (n, x) { return n + x.items.length; }, 0)).to.eql(51); });",
+         "if (!H.failed()) pm.environment.set('taxonomySnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "1 Options",
+   "item": [
+    {
+     "name": "O01 Bus search options - exact static content",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Bus search options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"acTypes\": [{\"key\": \"ac\", \"label\": \"AC\"}, {\"key\": \"nonAc\", \"label\": \"Non-AC\"}], \"seatTypes\": [{\"key\": \"sleeper\", \"label\": \"Sleeper\"}, {\"key\": \"seater\", \"label\": \"Seater\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Price: lowest first\"}, {\"key\": \"departureAsc\", \"label\": \"Departure: earliest first\"}, {\"key\": \"durationAsc\", \"label\": \"Duration: shortest first\"}], \"travellers\": {\"min\": 1, \"max\": 6, \"default\": 1}, \"defaults\": {\"travellers\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"ac-buses\", \"label\": \"AC Buses\", \"filter\": {\"acType\": \"ac\"}}, {\"taxonomyKey\": \"non-ac-buses\", \"label\": \"Non-AC Buses\", \"filter\": {\"acType\": \"nonAc\"}}, {\"taxonomyKey\": \"sleeper-buses\", \"label\": \"Sleeper Buses\", \"filter\": {\"seatType\": \"sleeper\"}}, {\"taxonomyKey\": \"seater-buses\", \"label\": \"Seater Buses\", \"filter\": {\"seatType\": \"seater\"}}, {\"taxonomyKey\": \"volvo-buses\", \"label\": \"Volvo Buses\", \"filter\": {\"volvo\": true}}], \"pricing\": {\"currency\": \"INR\", \"per\": \"traveller\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "check('every category maps an entry of the Stage 1 taxonomy group \"bus\", in order', function () { const g = JSON.parse(env('taxonomySnapshot')).data.groups.filter(function (x) { return x.key === \"bus\"; })[0]; pm.expect((json.data.categories || []).map(function (c) { return [c.taxonomyKey, c.label]; })).to.eql(g.items.map(function (i) { return [i.key, i.label]; })); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/options",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "options"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "O02 Options identical with a token and stray parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Bus search options fetched successfully\", {\"dataSource\": \"internal-catalog\", \"acTypes\": [{\"key\": \"ac\", \"label\": \"AC\"}, {\"key\": \"nonAc\", \"label\": \"Non-AC\"}], \"seatTypes\": [{\"key\": \"sleeper\", \"label\": \"Sleeper\"}, {\"key\": \"seater\", \"label\": \"Seater\"}], \"sortOptions\": [{\"key\": \"priceAsc\", \"label\": \"Price: lowest first\"}, {\"key\": \"departureAsc\", \"label\": \"Departure: earliest first\"}, {\"key\": \"durationAsc\", \"label\": \"Duration: shortest first\"}], \"travellers\": {\"min\": 1, \"max\": 6, \"default\": 1}, \"defaults\": {\"travellers\": 1, \"sort\": \"priceAsc\"}, \"categories\": [{\"taxonomyKey\": \"ac-buses\", \"label\": \"AC Buses\", \"filter\": {\"acType\": \"ac\"}}, {\"taxonomyKey\": \"non-ac-buses\", \"label\": \"Non-AC Buses\", \"filter\": {\"acType\": \"nonAc\"}}, {\"taxonomyKey\": \"sleeper-buses\", \"label\": \"Sleeper Buses\", \"filter\": {\"seatType\": \"sleeper\"}}, {\"taxonomyKey\": \"seater-buses\", \"label\": \"Seater Buses\", \"filter\": {\"seatType\": \"seater\"}}, {\"taxonomyKey\": \"volvo-buses\", \"label\": \"Volvo Buses\", \"filter\": {\"volvo\": true}}], \"pricing\": {\"currency\": \"INR\", \"per\": \"traveller\", \"taxesAndFeesIncluded\": false}, \"dateRules\": {\"timeZone\": \"Asia/Kolkata\", \"pastDatesAllowed\": false}}, {\"listKey\": null, \"itemKey\": null, \"hidden\": null});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/options?x=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "options"
+       ],
+       "query": [
+        {
+         "key": "x",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Search - matching",
+   "item": [
+    {
+     "name": "S01 Chennai to Bengaluru, 2027-12-15 - fixture precondition",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000002\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-220\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:45\", \"durationMinutes\": 495, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": null, \"effectiveFare\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 600}, {\"_id\": \"66f0e0000000000000000003\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-105\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"22:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:30\", \"durationMinutes\": 450, \"acType\": \"ac\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 900, \"discountFare\": null, \"effectiveFare\": 900, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 900}, {\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}, {\"_id\": \"66f0e0000000000000000004\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-310\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"23:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"06:00\", \"durationMinutes\": 420, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": false, \"fare\": {\"baseFare\": 1080, \"discountFare\": null, \"effectiveFare\": 1080, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 4, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "check('equal fares (1080) ordered by departure time: DT-101 21:00 before DE-310 23:00', function () { const b = json.data.buses; pm.expect([b[2].serviceNumber, b[3].serviceNumber]).to.eql(['DT-101', 'DE-310']); });",
+         "check('the zero-seat and inactive services are excluded', function () { const ids = json.data.buses.map(function (x) { return x._id; }); pm.expect(ids).to.not.include(\"66f0e0000000000000000005\"); pm.expect(ids).to.not.include(\"66f0e0000000000000000006\"); });",
+         "if (!H.failed()) pm.environment.set('firstSnapshot', JSON.stringify(json));",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S02 City slugs and any case",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000002\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-220\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:45\", \"durationMinutes\": 495, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": null, \"effectiveFare\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 600}, {\"_id\": \"66f0e0000000000000000003\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-105\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"22:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:30\", \"durationMinutes\": 450, \"acType\": \"ac\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 900, \"discountFare\": null, \"effectiveFare\": 900, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 900}, {\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}, {\"_id\": \"66f0e0000000000000000004\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-310\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"23:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"06:00\", \"durationMinutes\": 420, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": false, \"fare\": {\"baseFare\": 1080, \"discountFare\": null, \"effectiveFare\": 1080, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 4, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=chennai&to=BENGALURU&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "chennai"
+        },
+        {
+         "key": "to",
+         "value": "BENGALURU"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S03 2 travellers - the 1-seat service drops out",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 2, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000002\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-220\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:45\", \"durationMinutes\": 495, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": null, \"effectiveFare\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 2, \"totalFare\": 1200}, {\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 2, \"totalFare\": 2160}, {\"_id\": \"66f0e0000000000000000004\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-310\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"23:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"06:00\", \"durationMinutes\": 420, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": false, \"fare\": {\"baseFare\": 1080, \"discountFare\": null, \"effectiveFare\": 1080, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 2, \"totalFare\": 2160}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&travellers=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S04 acType=ac",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": \"ac\", \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000003\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-105\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"22:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:30\", \"durationMinutes\": 450, \"acType\": \"ac\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 900, \"discountFare\": null, \"effectiveFare\": 900, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 900}, {\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}, {\"_id\": \"66f0e0000000000000000004\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-310\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"23:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"06:00\", \"durationMinutes\": 420, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": false, \"fare\": {\"baseFare\": 1080, \"discountFare\": null, \"effectiveFare\": 1080, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 3, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&acType=ac",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "acType",
+         "value": "ac"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S05 acType=nonAc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": \"nonAc\", \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000002\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-220\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:45\", \"durationMinutes\": 495, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": null, \"effectiveFare\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 600}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&acType=nonAc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "acType",
+         "value": "nonAc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S06 seatType=sleeper",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": \"sleeper\", \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}, {\"_id\": \"66f0e0000000000000000004\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-310\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"23:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"06:00\", \"durationMinutes\": 420, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": false, \"fare\": {\"baseFare\": 1080, \"discountFare\": null, \"effectiveFare\": 1080, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 2, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&seatType=sleeper",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "seatType",
+         "value": "sleeper"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S07 volvo=true",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": true, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&volvo=true",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "volvo",
+         "value": "true"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S08 Date isolation - 2027-12-16",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-16\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000008\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-16\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-17\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1150, \"discountFare\": null, \"effectiveFare\": 1150, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1150}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-16",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-16"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S09 Direction isolation - Bengaluru to Chennai",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"bengaluru\", \"to\": \"chennai\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000007\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-102\", \"origin\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"destination\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1250, \"discountFare\": null, \"effectiveFare\": 1250, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1250}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Bengaluru&to=Chennai&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "to",
+         "value": "Chennai"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S10 Hyderabad to Vijayawada, 6 travellers",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"hyderabad\", \"to\": \"vijayawada\", \"departureDate\": \"2027-12-15\", \"travellers\": 6, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000009\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-500\", \"origin\": {\"city\": \"Hyderabad\", \"slug\": \"hyderabad\", \"state\": \"Telangana\"}, \"destination\": {\"city\": \"Vijayawada\", \"slug\": \"vijayawada\", \"state\": \"Andhra Pradesh\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"07:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"12:30\", \"durationMinutes\": 330, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": 540, \"effectiveFare\": 540, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 6, \"totalFare\": 3240}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 1, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Hyderabad&to=Vijayawada&departureDate=2027-12-15&travellers=6",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Hyderabad"
+        },
+        {
+         "key": "to",
+         "value": "Vijayawada"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "6"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "S11 A route with no buses is an empty 200",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"madurai\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 0, \"totalPages\": 0}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Madurai&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Madurai"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Search - order and paging",
+   "item": [
+    {
+     "name": "P01 sort=departureAsc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"departureAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}, {\"_id\": \"66f0e0000000000000000002\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-220\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:45\", \"durationMinutes\": 495, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": null, \"effectiveFare\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 600}, {\"_id\": \"66f0e0000000000000000003\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-105\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"22:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:30\", \"durationMinutes\": 450, \"acType\": \"ac\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 900, \"discountFare\": null, \"effectiveFare\": 900, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 900}, {\"_id\": \"66f0e0000000000000000004\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-310\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"23:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"06:00\", \"durationMinutes\": 420, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": false, \"fare\": {\"baseFare\": 1080, \"discountFare\": null, \"effectiveFare\": 1080, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 4, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&sort=departureAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "sort",
+         "value": "departureAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P02 sort=durationAsc",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"durationAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000004\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-310\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"23:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"06:00\", \"durationMinutes\": 420, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": false, \"fare\": {\"baseFare\": 1080, \"discountFare\": null, \"effectiveFare\": 1080, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}, {\"_id\": \"66f0e0000000000000000003\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-105\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"22:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:30\", \"durationMinutes\": 450, \"acType\": \"ac\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 900, \"discountFare\": null, \"effectiveFare\": 900, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 900}, {\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}, {\"_id\": \"66f0e0000000000000000002\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-220\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:45\", \"durationMinutes\": 495, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": null, \"effectiveFare\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 600}], \"pagination\": {\"page\": 1, \"limit\": 10, \"total\": 4, \"totalPages\": 1}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&sort=durationAsc",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "sort",
+         "value": "durationAsc"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "P03 Paging - page 2 of 2-per-page",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Buses fetched successfully\", {\"search\": {\"from\": \"chennai\", \"to\": \"bengaluru\", \"departureDate\": \"2027-12-15\", \"travellers\": 1, \"acType\": null, \"seatType\": null, \"volvo\": null, \"sort\": \"priceAsc\"}, \"dataSource\": \"internal-catalog\", \"buses\": [{\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}, {\"_id\": \"66f0e0000000000000000004\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-310\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"23:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"06:00\", \"durationMinutes\": 420, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": false, \"fare\": {\"baseFare\": 1080, \"discountFare\": null, \"effectiveFare\": 1080, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}], \"pagination\": {\"page\": 2, \"limit\": 2, \"total\": 4, \"totalPages\": 2}}, {\"listKey\": \"buses\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&limit=2&page=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "limit",
+         "value": "2"
+        },
+        {
+         "key": "page",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Popular routes (lowest catalogue fare per route)",
+   "item": [
+    {
+     "name": "T01 Routes",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Bus routes fetched successfully\", {\"dataSource\": \"internal-catalog\", \"routes\": [{\"_id\": \"66f0e0000000000000000009\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-500\", \"origin\": {\"city\": \"Hyderabad\", \"slug\": \"hyderabad\", \"state\": \"Telangana\"}, \"destination\": {\"city\": \"Vijayawada\", \"slug\": \"vijayawada\", \"state\": \"Andhra Pradesh\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"07:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"12:30\", \"durationMinutes\": 330, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": 540, \"effectiveFare\": 540, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}}, {\"_id\": \"66f0e0000000000000000002\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-220\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:45\", \"durationMinutes\": 495, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": null, \"effectiveFare\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}}, {\"_id\": \"66f0e000000000000000000a\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-610\", \"origin\": {\"city\": \"Mumbai\", \"slug\": \"mumbai\", \"state\": \"Maharashtra\"}, \"destination\": {\"city\": \"Pune\", \"slug\": \"pune\", \"state\": \"Maharashtra\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"08:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"11:30\", \"durationMinutes\": 210, \"acType\": \"ac\", \"seatType\": \"seater\", \"isVolvo\": true, \"fare\": {\"baseFare\": 650, \"discountFare\": null, \"effectiveFare\": 650, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}}, {\"_id\": \"66f0e0000000000000000007\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-102\", \"origin\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"destination\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1250, \"discountFare\": null, \"effectiveFare\": 1250, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}}]}, {\"listKey\": \"routes\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/routes",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "routes"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "T02 Routes - limit 2",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Bus routes fetched successfully\", {\"dataSource\": \"internal-catalog\", \"routes\": [{\"_id\": \"66f0e0000000000000000009\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-500\", \"origin\": {\"city\": \"Hyderabad\", \"slug\": \"hyderabad\", \"state\": \"Telangana\"}, \"destination\": {\"city\": \"Vijayawada\", \"slug\": \"vijayawada\", \"state\": \"Andhra Pradesh\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"07:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"12:30\", \"durationMinutes\": 330, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": 540, \"effectiveFare\": 540, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}}, {\"_id\": \"66f0e0000000000000000002\", \"operatorName\": \"Demo Roadways\", \"serviceNumber\": \"DR-220\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:30\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:45\", \"durationMinutes\": 495, \"acType\": \"nonAc\", \"seatType\": \"seater\", \"isVolvo\": false, \"fare\": {\"baseFare\": 600, \"discountFare\": null, \"effectiveFare\": 600, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}}]}, {\"listKey\": \"routes\", \"itemKey\": null, \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/routes?limit=2",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "routes"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "2"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Bus detail",
+   "item": [
+    {
+     "name": "D01 Detail - default 1 traveller",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Bus fetched successfully\", {\"dataSource\": \"internal-catalog\", \"bus\": {\"_id\": \"66f0e0000000000000000001\", \"operatorName\": \"Demo Travels\", \"serviceNumber\": \"DT-101\", \"origin\": {\"city\": \"Chennai\", \"slug\": \"chennai\", \"state\": \"Tamil Nadu\"}, \"destination\": {\"city\": \"Bengaluru\", \"slug\": \"bengaluru\", \"state\": \"Karnataka\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"21:00\", \"arrivalDate\": \"2027-12-16\", \"arrivalTime\": \"05:00\", \"durationMinutes\": 480, \"acType\": \"ac\", \"seatType\": \"sleeper\", \"isVolvo\": true, \"fare\": {\"baseFare\": 1200, \"discountFare\": 1080, \"effectiveFare\": 1080, \"discountPercent\": 10, \"hasDiscount\": true, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 1, \"totalFare\": 1080}}, {\"listKey\": null, \"itemKey\": \"bus\", \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/66f0e0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "66f0e0000000000000000001"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D02 Detail - 3 travellers",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.ok(\"Bus fetched successfully\", {\"dataSource\": \"internal-catalog\", \"bus\": {\"_id\": \"66f0e000000000000000000a\", \"operatorName\": \"Demo Express Bus\", \"serviceNumber\": \"DE-610\", \"origin\": {\"city\": \"Mumbai\", \"slug\": \"mumbai\", \"state\": \"Maharashtra\"}, \"destination\": {\"city\": \"Pune\", \"slug\": \"pune\", \"state\": \"Maharashtra\"}, \"departureDate\": \"2027-12-15\", \"departureTime\": \"08:00\", \"arrivalDate\": \"2027-12-15\", \"arrivalTime\": \"11:30\", \"durationMinutes\": 210, \"acType\": \"ac\", \"seatType\": \"seater\", \"isVolvo\": true, \"fare\": {\"baseFare\": 650, \"discountFare\": null, \"effectiveFare\": 650, \"discountPercent\": 0, \"hasDiscount\": false, \"currency\": \"INR\", \"per\": \"traveller\"}, \"travellers\": 3, \"totalFare\": 1950}}, {\"listKey\": null, \"itemKey\": \"bus\", \"hidden\": [\"seatsAvailable\", \"status\", \"ownerId\", \"__v\", \"createdAt\", \"updatedAt\", \"effectiveFare\", \"baseFare\", \"discountFare\"]});",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/66f0e000000000000000000a?travellers=3",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "66f0e000000000000000000a"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "3"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D03 Inactive service is not found",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Bus not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/66f0e0000000000000000006",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "66f0e0000000000000000006"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D04 Well-formed unknown id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.notFound(\"Bus not found\");",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/66f0e00000000000000000ff",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "66f0e00000000000000000ff"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D05 Malformed id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Invalid bus id$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/not-an-id",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "not-an-id"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "D06 travellers=7",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 6$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/66f0e0000000000000000001?travellers=7",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "66f0e0000000000000000001"
+       ],
+       "query": [
+        {
+         "key": "travellers",
+         "value": "7"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Invalid requests and absent write routes",
+   "item": [
+    {
+     "name": "X01 No parameters",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Missing required parameter\\(s\\): from, to, departureDate$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X02 from equals to",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^from and to must be different cities$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=chennai&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "chennai"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X03 from with digits",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^from must be a place name of letters, spaces or hyphens \\(at most 60 characters\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai1&to=Bengaluru&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai1"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X04 Past date",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^departureDate must not be in the past \\(today is \\d{4}-\\d{2}-\\d{2} in Asia\\/Kolkata\\)$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2020-01-01",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2020-01-01"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X05 travellers=7",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^travellers must be a whole number between 1 and 6$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&travellers=7",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "travellers",
+         "value": "7"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X06 acType=semi",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^acType must be one of: ac, nonAc$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&acType=semi",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "acType",
+         "value": "semi"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X07 seatType=semiSleeper",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^seatType must be one of: sleeper, seater$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&seatType=semiSleeper",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "seatType",
+         "value": "semiSleeper"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X08 volvo=1",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^volvo must be either \"true\" or \"false\"$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&volvo=1",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "volvo",
+         "value": "1"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X09 sort=rating",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^sort must be one of: priceAsc, departureAsc, durationAsc$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&sort=rating",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "sort",
+         "value": "rating"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X10 Unsupported parameter (no seat selection)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^Unsupported query parameter\\(s\\): seatNumber\\./);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15&seatNumber=12",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        },
+        {
+         "key": "seatNumber",
+         "value": "12"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X11 Routes - limit 0",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.bad(/^limit must be a whole number between 1 and 20$/);",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/routes?limit=0",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "routes"
+       ],
+       "query": [
+        {
+         "key": "limit",
+         "value": "0"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "X12 No write route - POST /api/travel/buses/search",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"from\": \"Chennai\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X13 No write route - PUT /api/travel/buses/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/66f0e0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "66f0e0000000000000000001"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"baseFare\": 1\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X14 No write route - DELETE /api/travel/buses/:id",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/66f0e0000000000000000001",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "66f0e0000000000000000001"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "X15 No such path - GET /api/travel/buses",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "H.noRoute();",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "7 Untouched proof",
+   "item": [
+    {
+     "name": "Z01 Untouched - every seller product",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('every seller product unchanged since the start', function () { pm.expect(JSON.stringify((json.data || []).map(H.fingerprint).sort())).to.eql(env('baseProducts')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/products/my",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "products",
+        "my"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z02 Untouched - seller dashboard overview (orders, revenue, payments, stock, views)",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('dashboard figures identical to the start', function () { pm.expect(H.overview(json.data)).to.eql(env('baseOverview')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/seller/dashboard/overview",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "seller",
+        "dashboard",
+        "overview"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Z03 Untouched - Travel Stage 1 taxonomy",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('byte-identical to the start', function () { pm.expect(JSON.stringify(json)).to.eql(env('taxonomySnapshot')); });",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/taxonomy",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "taxonomy"
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    },
+    {
+     "name": "Z04 S01 Chennai-Bengaluru search unchanged after every request above",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const H = eval(pm.collectionVariables.get('helpers'))(pm, typeof postman === 'undefined' ? null : postman);",
+         "const check = H.check, env = H.env, json = H.json;",
+         "check('Status code is 200', function () { pm.response.to.have.status(200); });",
+         "check('response identical to the first request of this suite (nothing was created, changed or removed)', function () { pm.expect(JSON.stringify(json)).to.eql(env('firstSnapshot')); });",
+         "pm.environment.set('token', '');",
+         "if (!H.failed()) console.log('TRAVEL STAGE 5 COMPLETE. Read-only; may be rerun until 2027-12-15 (Asia/Kolkata).');",
+         "H.stop();"
+        ]
+       }
+      }
+     ],
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "http://localhost:5000/api/travel/buses/search?from=Chennai&to=Bengaluru&departureDate=2027-12-15",
+       "protocol": "http",
+       "host": [
+        "localhost"
+       ],
+       "port": "5000",
+       "path": [
+        "api",
+        "travel",
+        "buses",
+        "search"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "Chennai"
+        },
+        {
+         "key": "to",
+         "value": "Bengaluru"
+        },
+        {
+         "key": "departureDate",
+         "value": "2027-12-15"
+        }
+       ]
+      },
+      "auth": {
+       "type": "noauth"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
